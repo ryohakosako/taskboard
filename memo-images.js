@@ -488,8 +488,12 @@
             return {id: crypto.randomUUID(), blob, alt: file.name || '貼り付け画像'};
         } finally { URL.revokeObjectURL(url); img.src = ''; }
     }
-    async function insertFiles(state, files) {
+    async function insertFiles(state, files, dropRange = null) {
         if (state.busy || !files.length) return;
+        // A drop has an explicit destination, independent of the current text
+        // selection. Capture it before disabling the editor or awaiting I/O.
+        if (!dropRange) remember(state);
+        const range = dropRange ? dropRange.cloneRange() : caret(state);
         state.busy = true; state.add.disabled = true;
         const close = document.getElementById('closeModalButton');
         const remove = document.getElementById('deleteTaskButton');
@@ -497,8 +501,6 @@
         state.editor.inert = true;
         const checklist = document.getElementById('checklistView');
         checklist.inert = true;
-        remember(state);
-        const range = caret(state);
         message(state, '画像を保存しています…');
         try {
             if (files.length > 20) throw new Error('画像は一度に20枚まで追加できます。');
@@ -549,19 +551,46 @@
             else { range.setStartAfter(image); lineY = rect.bottom + 4; }
             range.collapse(true);
         } else {
-            const near = pointRange({clientX: point.x, clientY: y}, editor);
-            if (near) {
-                const rect = near.getBoundingClientRect();
-                const before = rect.height > 0 && y < rect.top + rect.height / 2;
-                // A full-width insertion line describes a visual line boundary,
-                // so snap to that line's start/end instead of an arbitrary glyph.
-                range = pointRange({clientX: before ? bounds.left + 12 : bounds.right - 12, clientY: y}, editor) || near;
-                const snap = range.getBoundingClientRect();
-                lineY = snap.height ? (before ? snap.top - 2 : snap.bottom + 2) : y;
+            // Hit testing in line margins can return no caret (or the editor's
+            // first offset). Use actual text line rectangles instead of choosing
+            // the beginning/end of the whole memo from its midpoint.
+            const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+            let node, nearest = null;
+            while ((node = walker.nextNode())) {
+                if (!node.data.replaceAll(CARET_MARK, '') || node.parentElement.closest('.memoImage')) continue;
+                const textRange = document.createRange(); textRange.selectNodeContents(node);
+                for (const rect of textRange.getClientRects()) {
+                    if (!rect.height) continue;
+                    const distance = Math.abs(y - (rect.top + rect.bottom) / 2);
+                    if (!nearest || distance < nearest.distance) nearest = {node, rect, distance};
+                }
+            }
+            if (nearest) {
+                const {node, rect} = nearest;
+                const center = (rect.top + rect.bottom) / 2;
+                const before = y < center;
+                // Find the start/end of this visual line without scanning every
+                // character, including wrapped Japanese text and explicit LF.
+                const boundary = threshold => {
+                    let low = 0, high = node.length;
+                    while (low < high) {
+                        const mid = (low + high) >>> 1;
+                        const probe = document.createRange();
+                        probe.setStart(node, mid); probe.setEnd(node, mid + 1);
+                        const glyph = probe.getBoundingClientRect();
+                        if ((glyph.top + glyph.bottom) / 2 < threshold) low = mid + 1;
+                        else high = mid;
+                    }
+                    return low;
+                };
+                range.setStart(node, boundary(center + (before ? -1 : 1)));
+                range.collapse(true);
+                lineY = before ? rect.top - 2 : rect.bottom + 2;
             } else {
-                range.selectNodeContents(editor);
-                range.collapse(y < bounds.top + bounds.height / 2);
-                lineY = y < bounds.top + bounds.height / 2 ? bounds.top + 10 : bounds.bottom - 10;
+                // An empty memo has one unambiguous insertion point.
+                if (editor.querySelector('.memoImage')) return null;
+                range.selectNodeContents(editor); range.collapse(true);
+                lineY = bounds.top + 10;
             }
         }
         if (state.dragged?.contains(range.startContainer)) return null;
@@ -720,7 +749,7 @@
                 const separator = moved.nextSibling;
                 if (separator?.nodeType === Node.TEXT_NODE && separator.data === "\n") separator.remove();
                 range.insertNode(moved); normalizeDom(state); selectImage(state, moved); changed(state);
-            } else { state.range = range; insertFiles(state, files); }
+            } else { insertFiles(state, files, range); }
         };
     }
 
