@@ -20,16 +20,16 @@ let savedSnapshot = null;
 function saveData() {
     normalizeColumns(tasks);
     const snapshot = JSON.stringify(tasks);
+    localStorage.setItem("creativeTasks", snapshot);
     if (savedSnapshot !== null && snapshot !== savedSnapshot) {
         undoHistory.push(savedSnapshot);
         redoHistory.length = 0;
     }
-    localStorage.setItem("creativeTasks", snapshot);
     savedSnapshot = snapshot;
 }
 
 function restoreHistory(from, to) {
-    if (!from.length) return;
+    if (MemoImages.isBusy() || !from.length) return;
     to.push(savedSnapshot);
     tasks = JSON.parse(from.pop());
     savedSnapshot = JSON.stringify(tasks);
@@ -44,7 +44,7 @@ function restoreHistory(from, to) {
 document.addEventListener("keydown", (event) => {
     if (!event.ctrlKey || event.altKey || event.isComposing ||
         event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])") ||
-        document.getElementById("deleteConfirmation").open) return;
+        document.querySelector("dialog[open]")) return;
     const key = event.key.toLowerCase();
     if (key !== "z" && key !== "y") return;
     event.preventDefault();
@@ -189,105 +189,11 @@ function renderTaskDetail(selectedTask) {
         >
         `;
 
-    document.getElementById("taskDescriptionView").innerHTML = `
-    <div id="taskDescriptionPreview" role="textbox" tabindex="0" aria-label="メモ（クリックまたはEnterで編集）">${linkifyText(selectedTask.description)}</div>
-    <textarea id="taskDescriptionInput" aria-label="メモを編集">${escapeHtml(selectedTask.description)}</textarea>
-`;
-
-    const descriptionInput = document.getElementById("taskDescriptionInput");
-
-    descriptionInput.addEventListener("keydown", function (event) {
-
-        if (event.key === "Enter") {
-            const modalContent = document.querySelector(".modalContent");
-            const scrollTop = modalContent.scrollTop;
-
-            requestAnimationFrame(() => {
-                modalContent.scrollTop = scrollTop;
-            });
-        }
-    });
-
-    function resizeDescription() {
-        const modalContent = document.querySelector(".modalContent");
-        const scrollTop = modalContent.scrollTop;
-
-        descriptionInput.style.height = "100px";
-        descriptionInput.style.height =
-            Math.max(100, descriptionInput.scrollHeight) + "px";
-
-        modalContent.scrollTop = scrollTop;
-    }
-
-    requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-            resizeDescription();
-        });
-    });
-
-    descriptionInput.addEventListener("input", function () {
-        const modalContent = document.querySelector(".modalContent");
-        const textarea = this;
-        const scrollTop = modalContent.scrollTop;
-
-        selectedTask.description = textarea.value;
-        saveData();
-        resizeDescription();
-
-        requestAnimationFrame(() => {
-            const style = window.getComputedStyle(textarea);
-            const mirror = document.createElement("div");
-
-            [
-                "boxSizing", "width", "fontFamily", "fontSize",
-                "fontWeight", "fontStyle", "letterSpacing",
-                "textTransform", "textIndent", "lineHeight",
-                "paddingTop", "paddingRight", "paddingBottom",
-                "paddingLeft", "borderTopWidth", "borderRightWidth",
-                "borderBottomWidth", "borderLeftWidth"
-            ].forEach((prop) => {
-                mirror.style[prop] = style[prop];
-            });
-
-            Object.assign(mirror.style, {
-                position: "absolute",
-                visibility: "hidden",
-                height: "auto",
-                minHeight: "0",
-                maxHeight: "none",
-                overflow: "hidden",
-                whiteSpace: "pre-wrap",
-                overflowWrap: "break-word"
-            });
-
-            mirror.textContent =
-                textarea.value.substring(0, textarea.selectionStart);
-
-            const marker = document.createElement("span");
-            marker.textContent = "\u200b";
-            mirror.appendChild(marker);
-            document.body.appendChild(mirror);
-
-            const caretY =
-                textarea.getBoundingClientRect().top +
-                marker.getBoundingClientRect().top -
-                mirror.getBoundingClientRect().top;
-
-            mirror.remove();
-
-            const modalRect = modalContent.getBoundingClientRect();
-            const margin = 24;
-
-            if (caretY > modalRect.bottom - margin) {
-                modalContent.scrollTop +=
-                    caretY - modalRect.bottom + margin;
-            } else if (caretY < modalRect.top + margin) {
-                modalContent.scrollTop -=
-                    modalRect.top + margin - caretY;
-            } else {
-                modalContent.scrollTop = scrollTop;
-            }
-        });
+    MemoImages.mount(selectedTask, {
+        save: saveData,
+        linkify: linkifyText,
+        isCurrent: () => findTask(tasks, selectedTask.id) === selectedTask,
+        history: key => restoreHistory(key === "z" ? undoHistory : redoHistory, key === "z" ? redoHistory : undoHistory)
     });
 
     const nameInput = document.getElementById("taskNameInput");
@@ -317,38 +223,7 @@ function renderTaskDetail(selectedTask) {
         }
     });
 
-    descriptionInput.addEventListener("blur", function () {
-        selectedTask.description = this.value;
 
-        saveData();
-    });
-
-    const preview = document.getElementById("taskDescriptionPreview");
-    function showMemoPreview() {
-        preview.innerHTML = linkifyText(descriptionInput.value);
-        preview.hidden = false;
-        descriptionInput.hidden = true;
-    }
-    function editMemo() {
-        const modalContent = document.querySelector(".modalContent");
-        const scrollTop = modalContent.scrollTop;
-        preview.hidden = true;
-        descriptionInput.hidden = false;
-        resizeDescription();
-        descriptionInput.focus({preventScroll: true});
-        modalContent.scrollTop = scrollTop;
-    }
-    preview.addEventListener("click", event => {
-        if (!event.target.closest("a") && window.getSelection().isCollapsed) editMemo();
-    });
-    preview.addEventListener("keydown", event => {
-        if (event.target === preview && event.key === "Enter") {
-            event.preventDefault();
-            editMemo();
-        }
-    });
-    descriptionInput.addEventListener("blur", showMemoPreview);
-    showMemoPreview();
 }
 
 
@@ -1068,7 +943,7 @@ function initializeModal() {
             closeButton.click();
             return;
         }
-        if (event.key === "Escape" && !document.getElementById("deleteConfirmation").open && !event.defaultPrevented) {
+        if (event.key === "Escape" && !document.querySelector("dialog[open]") && !event.defaultPrevented) {
             closeTaskModal();
 
             renderTree();
@@ -1085,6 +960,8 @@ function openTaskModal() {
 }
 
 function closeTaskModal() {
+    if (MemoImages.isBusy()) return;
+    MemoImages.release();
     const modal = document.getElementById("taskModal");
 
     modal.classList.add("hidden");
@@ -1111,6 +988,12 @@ function deleteSelectedTask() {
 //画面更新
 
 function renderTree() {
+    if (MemoImages.isBusy()) return;
+
+    const modalContent = document.querySelector('.modalContent');
+    const modalWasOpen = !document.getElementById('taskModal').classList.contains('hidden');
+    const keepModalPosition = modalWasOpen && modalContent.dataset.taskId === String(selectedTaskId);
+    const modalScrollTop = modalContent.scrollTop;
 
     renderColumns();
 
@@ -1130,14 +1013,16 @@ function renderTree() {
         bindChecklistEvents(selectedTask);
 
         openTaskModal();
+        modalContent.dataset.taskId = String(selectedTaskId);
 
         if (showChecklistInput) {
             const input = document.getElementById("newChecklistText");
 
             if (input) {
-                input.focus();
+                input.focus({preventScroll: true});
             }
         }
+        if (keepModalPosition) modalContent.scrollTop = modalScrollTop;
     } else {
         document.getElementById("taskNameView").textContent = "タスクを選択してください";
 
@@ -1331,30 +1216,26 @@ if (savedModalOpen === "true" && savedSelectedTaskId !== null) {
     selectedTaskId = Number(savedSelectedTaskId);
 }
 
-document.getElementById("backupButton").addEventListener("click", function () {
-    const data = localStorage.getItem("creativeTasks");
-
-    if (!data) {
-        return;
-    }
-
-    const blob = new Blob([data], {
-        type: "application/json"
-    });
-
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement("a");
-
-    a.href = url;
-    a.download = "creativeTasks.json";
-
-    a.click();
-
-    URL.revokeObjectURL(url);
+document.getElementById("backupButton").addEventListener("click", async function () {
+    this.disabled = true;
+    try {
+        if (MemoImages.isBusy()) throw new Error("画像の保存が完了してからエクスポートしてください。");
+        const data = await MemoImages.exportData(tasks);
+        const blob = new Blob([JSON.stringify(data)], {type: "application/json"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "creativeTasks.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+        alert("バックアップを作成できませんでした。" + error.message);
+    } finally { this.disabled = false; }
 });
 
 initializeModal();
+// 未参照の画像だけを起動時に整理。履歴が存在する間は画像を削除しない。
+MemoImages.collect(tasks).catch(error => console.warn("画像の整理を実行できませんでした", error));
 renderTree();
 
 // バックアップから復元
@@ -1371,27 +1252,33 @@ document.getElementById("restoreFile").addEventListener("change", function (even
 
     const reader = new FileReader();
 
-    reader.onload = function () {
+    reader.onload = async function () {
         try {
-            const restoredTasks = JSON.parse(reader.result);
+            const restoredTasks = await MemoImages.importData(JSON.parse(reader.result));
 
             if (!restoredTasks.children || !Array.isArray(restoredTasks.children)) {
                 alert("正しいバックアップファイルではありません。");
                 return;
             }
 
+            if (MemoImages.isBusy()) throw new Error("画像の保存が完了してから再度インポートしてください。");
+            const beforeImport = tasks;
             tasks = restoredTasks;
             normalizeColumns(tasks);
             recalculateIds();
 
-            saveData();
+            try { saveData(); } catch (error) { tasks = beforeImport; recalculateIds(); throw error; }
             renderTree();
 
         } catch (error) {
-            alert("バックアップファイルを読み込めませんでした。");
+            alert("バックアップファイルを読み込めませんでした。" + error.message);
         }
     };
 
+    if (file.size > 150 * 1024 * 1024) {
+        alert("バックアップは150MB以下のファイルを選択してください。");
+        return;
+    }
     reader.readAsText(file);
 });
 // 選択された項目のテキストのみを、表示順でプレーンテキストへコピーする。

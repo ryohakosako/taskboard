@@ -180,6 +180,7 @@ h1 {
     padding: 20px;
 
     overflow-y: auto;
+    overflow-anchor: none;
 }
 
 .modalBody {
@@ -595,3 +596,49 @@ h1 {
     box-shadow: 0 6px 18px #0008; opacity: .9; cursor: grabbing; pointer-events: none;
 }
 #sortableChecklist.is-dragging, #sortableChecklist.is-dragging .checkText { cursor: grabbing; }
+
+.memoToolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+.memoToolbar button {
+    background: #444; color: #eee; border: 1px solid #666; border-radius: 5px;
+    padding: 5px 9px; cursor: pointer; font: inherit;
+}
+.memoToolbar button:hover { background: #555; }
+.memoToolbar button:disabled { opacity: .5; cursor: wait; }
+.memoImageHint, .memoImageStatus { color: #bbb; font-size: 13px; }
+.memoImageStatus { min-height: 1.5em; padding-top: 5px; }
+.memoRichEditor {
+    min-height: 100px; padding: 10px; border: 1px solid #666; border-radius: 6px;
+    white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6;
+    font: 16px/1.6 sans-serif; color: #fff; cursor: text; outline: none;
+}
+.memoRichEditor:focus { border-color: #8cc7ff; }
+.memoRichEditor.memoDropActive { outline: 2px dashed #8cc7ff; outline-offset: 2px; }
+.memoImage { display: block; white-space: normal; max-width: 100%; margin: 10px 0; cursor: default; }
+.memoImage > img { display: block; max-width: 100%; height: auto; object-fit: contain; cursor: zoom-in; border-radius: 4px; }
+.memoLightbox { max-width: 94vw; max-height: 94vh; background: #222; color: white; border: 1px solid #666; border-radius: 8px; padding: 12px; }
+.memoLightbox::backdrop { background: #000b; }
+.memoLightbox > img { display: block; max-width: 88vw; max-height: 82vh; width: auto; height: auto; margin-top: 10px; }
+.memoLightbox button { background: #444; color: white; border: 1px solid #666; border-radius: 5px; padding: 6px 12px; cursor: pointer; }
+
+/* Images are block objects; zero-height caret slots add no stored blank lines. */
+.memoImage { margin: 8px 0; }
+.memoImageFrame { display: block; position: relative; max-width: 100%; }
+.memoImageFrame > img { display: block; width: 100%; max-width: 100%; height: auto; border-radius: 4px; cursor: grab; }
+.memoImage.is-selected .memoImageFrame { outline: 2px solid #8cc7ff; outline-offset: 2px; }
+.memoResizeHandle { display: none; position: absolute; width: 11px; height: 11px; background: #8cc7ff; border: 1px solid #17232e; border-radius: 2px; touch-action: none; user-select: none; z-index: 2; }
+.memoImage.is-selected .memoResizeHandle { display: block; }
+.memoResize-nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.memoResize-ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.memoResize-sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.memoResize-se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.memoCaret { display: block; height: 0; line-height: 1.6; overflow: visible; }
+.memoCaretFilled, .memoCaretActive { height: auto; min-height: 1.6em; }
+
+.memoCaretFilled { display: inline; min-height: 0; }
+
+.memoDropIndicator { position: fixed; height: 3px; background: #68b9ff; box-shadow: 0 0 0 1px #11293b, 0 0 8px #68b9ff80; border-radius: 3px; z-index: 1100; pointer-events: none; }
+.memoDropIndicator::before { content: ''; position: absolute; left: -3px; top: -2px; width: 7px; height: 7px; border-radius: 50%; background: #68b9ff; }
+.memoDropIndicator[hidden] { display: none; }
+.memoImageMoving { opacity: .35; outline: 1px dashed #8cc7ff; cursor: grabbing; }
+.memoImageMoving .memoResizeHandle { display: none; }
+.memoDragGhost { position: fixed; left: -10000px; top: -10000px; height: auto; opacity: .85; pointer-events: none; border: 2px solid #8cc7ff; border-radius: 4px; }
