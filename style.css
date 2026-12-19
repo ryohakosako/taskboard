@@ -649,8 +649,6 @@ h1 {
 .hierarchyToggle, .hierarchySpacer { position: relative; z-index: 1; flex: 0 0 18px; width: 18px; height: 24px; box-sizing: border-box; }
 .hierarchyToggle { border: 0; padding: 0; background: transparent; color: #c9d9e5; cursor: pointer; font-size: 16px; }
 .hierarchyToggle:hover { color: #8cc7ff; }
-.taskDone { position: relative; z-index: 1; flex-shrink: 0; accent-color: #83cfa0; cursor: pointer; }
-.taskCompleted .taskTitle { text-decoration: line-through; opacity: .7; }
 .task:focus-visible, .checkItem:focus-visible { outline: 2px solid #8cc7ff; outline-offset: 1px; }
 .hierarchyDragging { user-select: none; cursor: grabbing; }
 .hierarchyMoving { opacity: .35; }

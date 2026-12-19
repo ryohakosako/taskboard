@@ -116,7 +116,6 @@ function bindHierarchyRows(container,items,kind) {
             if(input){editingChecklistId=item.id;editingCursorOffset=offset;}
             saveData();if(input)pendingHierarchyEdit={id:item.id,snapshot:savedSnapshot};renderTree();hierarchyFocus(kind,item.id,!!input,offset);
         });
-        if(kind==='task')row.querySelector('.taskDone')?.addEventListener('click',event=>{event.stopPropagation();item.done=!item.done;saveData();renderTree();hierarchyFocus(kind,item.id);});
     });
 }
 

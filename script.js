@@ -158,11 +158,10 @@ function createTaskList(columnId) {
 
         html += `
         <div
-            class="task ${selectedClass} ${task.done ? 'taskCompleted' : ''}" tabindex="0"
+            class="task ${selectedClass}" tabindex="0"
             data-id="${task.id}" aria-level="${Hierarchy.depth(tasks.children,task)+1}"
             style="--progress: ${progress}%; --depth: ${Hierarchy.depth(tasks.children,task)}">
             ${hierarchyToggle(tasks.children,task)}
-            <input class="taskDone" type="checkbox" aria-label="タスクの完了" ${task.done?'checked':''}>
 
             <span class="taskTitle">
                 ${escapeHtml(task.name)}
