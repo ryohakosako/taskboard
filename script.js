@@ -12,6 +12,7 @@ let editingOldText = "";
 let cancelEditing = false;
 let checklistSortable = null;
 let editingCursorOffset = null;
+let newChecklistParentId;
 
 const undoHistory = [];
 const redoHistory = [];
@@ -53,16 +54,20 @@ document.addEventListener("keydown", (event) => {
 });
 
 let pendingDeletion = null;
+let pendingKeepDeletion = null;
 let deletionTrigger = null;
-function confirmDeletion(action) {
-    pendingDeletion = action;
+function confirmDeletion(action, keepAction = null) {
+    pendingDeletion = action; pendingKeepDeletion = keepAction;
+    document.getElementById('keepChildrenButton').hidden = !keepAction;
+    document.getElementById('deleteConfirmationMessage').textContent = keepAction ? '子項目もまとめて削除しますか？' : '削除しますか？';
+    document.getElementById('confirmDeleteButton').textContent = keepAction ? '子項目も削除' : '削除';
     deletionTrigger = document.activeElement;
     document.getElementById("deleteConfirmation").showModal();
     document.getElementById("cancelDeleteButton").focus();
 }
 
 function cancelDeletion() {
-    pendingDeletion = null;
+    pendingDeletion = null; pendingKeepDeletion = null;
     document.getElementById("deleteConfirmation").close();
     if (deletionTrigger?.isConnected) deletionTrigger.focus();
 }
@@ -78,6 +83,9 @@ document.getElementById("confirmDeleteButton").addEventListener("click", () => {
     action?.();
 });
 
+document.getElementById('keepChildrenButton').addEventListener('click', () => {
+    const action = pendingKeepDeletion; cancelDeletion(); action?.();
+});
 // データ処理
 
 function getProgress(task) {
@@ -121,7 +129,7 @@ function getNextChecklist(task, count = 2) {
 function createTaskList(columnId) {
     let html = "";
 
-    for (const task of tasks.children.filter(task => task.columnId === columnId)) {
+    for (const task of Hierarchy.rows(tasks.children).filter(task => task.columnId === columnId)) {
         const progress = getProgress(task);
 
         const selectedClass = task.id === selectedTaskId ? "selected" : "";
@@ -150,9 +158,11 @@ function createTaskList(columnId) {
 
         html += `
         <div
-            class="task ${selectedClass}"
-            data-id="${task.id}"
-            style="--progress: ${progress}%">
+            class="task ${selectedClass} ${task.done ? 'taskCompleted' : ''}" tabindex="0"
+            data-id="${task.id}" aria-level="${Hierarchy.depth(tasks.children,task)+1}"
+            style="--progress: ${progress}%; --depth: ${Hierarchy.depth(tasks.children,task)}">
+            ${hierarchyToggle(tasks.children,task)}
+            <input class="taskDone" type="checkbox" aria-label="タスクの完了" ${task.done?'checked':''}>
 
             <span class="taskTitle">
                 ${escapeHtml(task.name)}
@@ -282,7 +292,7 @@ function bindChecklistPaste(input, selectedTask, itemId = null) {
         const start = input.selectionStart ?? input.value.length;
         const end = input.selectionEnd ?? start;
         const combined = input.value.slice(0, start) + pasted + input.value.slice(end);
-        const lines = combined.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean);
+        const lines = Hierarchy.parse(combined);
         if (!lines.length) return;
         const index = itemId === null ? selectedTask.checklist.length : selectedTask.checklist.findIndex(item => item.id === itemId);
         if (index < 0) return;
@@ -292,9 +302,17 @@ function bindChecklistPaste(input, selectedTask, itemId = null) {
             original.text = input.value;
             saveData();
         }
-        const added = lines.map((text, i) => original && i === 0
-            ? {...original, text}
-            : {id: nextChecklistId++, text, done: false});
+        const baseParent = original ? original.parentId??null : newChecklistParentId===undefined ? selectedTask.checklist.at(-1)?.parentId??null : newChecklistParentId;
+        const minimum = Math.min(...lines.map(line=>line.depth));
+        const stack=[], added=[];
+        lines.forEach((line,i)=>{
+            const depth=Math.min(line.depth-minimum,i?stack.length:0);
+            const parentId=depth?stack[depth-1].id:baseParent;
+            const item=original&&i===0?{...original,text:line.text,parentId}:{id:nextChecklistId++,text:line.text,done:false,parentId};
+            if(depth)stack[depth-1].collapsed=false;
+            stack.length=depth;stack.push(item);added.push(item);
+        });
+        for(let parent=Hierarchy.find(selectedTask.checklist,baseParent);parent;parent=Hierarchy.find(selectedTask.checklist,parent.parentId))parent.collapsed=false;
         selectedTask.checklist.splice(index, original ? 1 : 0, ...added);
         editingChecklistId = added[added.length - 1].id;
         editingCursorOffset = added[added.length - 1].text.length;
@@ -312,14 +330,16 @@ function createChecklistView(task) {
     <div id="sortableChecklist">
     `;
 
-    for (let item of task.checklist) {
+    for (let item of Hierarchy.rows(task.checklist)) {
         const mark = item.done ? "☑" : "□";
 
         if (item.id === editingChecklistId) {
             checklistHtml += `
             <div
-            class="checkItem"
-            data-id="${item.id}">
+            class="checkItem" tabindex="0"
+            data-id="${item.id}" aria-level="${Hierarchy.depth(task.checklist,item)+1}"
+            style="--depth: ${Hierarchy.depth(task.checklist,item)}">
+                ${hierarchyToggle(task.checklist,item)}
 
                 <span
                 class="checkMark"
@@ -344,8 +364,10 @@ function createChecklistView(task) {
         } else {
             checklistHtml += `
             <div
-            class="checkItem"
-            data-id="${item.id}">
+            class="checkItem" tabindex="0"
+            data-id="${item.id}" aria-level="${Hierarchy.depth(task.checklist,item)+1}"
+            style="--depth: ${Hierarchy.depth(task.checklist,item)}">
+                ${hierarchyToggle(task.checklist,item)}
 
                 <span
                 class="checkMark"
@@ -377,7 +399,7 @@ function createChecklistView(task) {
     if (showChecklistInput) {
         checklistHtml += `
 
-    <div class="checkItem addChecklistItem">
+    <div class="checkItem addChecklistItem" style="--depth: ${(() => {const parent=Hierarchy.find(task.checklist,newChecklistParentId===undefined?task.checklist.at(-1)?.parentId:newChecklistParentId);return parent?Hierarchy.depth(task.checklist,parent)+1:0;})()}">
 
         <input
             id="newChecklistText">
@@ -413,7 +435,8 @@ function bindTaskEvents() {
 
     taskElements.forEach((element) => {
         element.addEventListener("click", function (event) {
-            if (event.target.closest("a")) return;
+            if (event.target.closest("a,button,input")) return;
+            if(selectedTaskId!==Number(this.dataset.id))newChecklistParentId=undefined;
             selectedTaskId = Number(this.dataset.id);
 
             renderTree();
@@ -486,62 +509,10 @@ function bindCheckMarkEvents(selectedTask) {
 }
 
 function bindChecklistDragEvents(selectedTask) {
-    const list = document.getElementById("sortableChecklist");
-
-    if (!list) {
-        return;
-    }
-
-    if (checklistSortable) {
-        checklistSortable.destroy();
-    }
-
-    checklistSortable = new Sortable(list, {
-        animation: 120,
-
-        draggable: ".checkItem",
-        filter: function (event) {
-            // 編集・リンク・ボタンはクリック優先。Shift付きなら表示テキストも選択できる。
-            return Boolean(event.target.closest("input, textarea, button, a, [contenteditable]:not([contenteditable='false'])") ||
-                (event.shiftKey && event.target.closest(".checkText")));
-        },
-        forceFallback: true,
-        fallbackTolerance: 5,
-        delay: 120,
-        delayOnTouchOnly: true,
-        touchStartThreshold: 5,
-        ghostClass: "checklistDropTarget",
-        chosenClass: "checklistGrabbed",
-        dragClass: "checklistDragging",
-        fallbackClass: "checklistDragPreview",
-        preventOnFilter: false,
-
-        onStart: function () {
-            list.classList.add("is-dragging");
-        },
-
-
-        onEnd: function (evt) {
-            list.classList.remove("is-dragging");
-
-            const oldIndex = evt.oldDraggableIndex ?? evt.oldIndex;
-            const newIndex = evt.newDraggableIndex ?? evt.newIndex;
-            if (!Number.isInteger(oldIndex) || !Number.isInteger(newIndex) ||
-                oldIndex === newIndex || oldIndex < 0 || newIndex < 0 ||
-                oldIndex >= selectedTask.checklist.length || newIndex >= selectedTask.checklist.length) return;
-
-            const movedItem = selectedTask.checklist.splice(oldIndex, 1)[0];
-
-            selectedTask.checklist.splice(newIndex, 0, movedItem);
-            editingChecklistId = null;
-
-            saveData();
-
-            requestAnimationFrame(() => {
-                renderTree();
-            });
-        },
-    });
+    const list=document.getElementById('sortableChecklist');if(!list)return;
+    if(checklistSortable){checklistSortable.destroy();checklistSortable=null;}
+    bindHierarchyRows(list,selectedTask.checklist,'checklist');
+    bindHierarchyDrag(list,selectedTask.checklist,'checklist');
 }
 
 function bindCheckTextEvents(selectedTask) {
@@ -595,6 +566,7 @@ function bindChecklistAddEvents(selectedTask) {
             event.stopPropagation();
 
             showChecklistInput = true;
+            newChecklistParentId=selectedTask.checklist.at(-1)?.parentId??null;
 
             renderTree();
         });
@@ -631,9 +603,11 @@ function bindChecklistAddEvents(selectedTask) {
         selectedTask.checklist.push({
             id: nextChecklistId++,
             text: text,
-            done: false
+            done: false,
+            parentId: newChecklistParentId === undefined ? selectedTask.checklist.at(-1)?.parentId ?? null : newChecklistParentId
         });
 
+        for(let parent=Hierarchy.find(selectedTask.checklist,selectedTask.checklist.at(-1)?.parentId);parent;parent=Hierarchy.find(selectedTask.checklist,parent.parentId))parent.collapsed=false;
         showChecklistInput = continueEditing;
 
         saveData();
@@ -643,6 +617,19 @@ function bindChecklistAddEvents(selectedTask) {
     // Enterで保存
     input.addEventListener("keydown", function (event) {
         if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            event.preventDefault();event.stopPropagation();
+            let parentId=newChecklistParentId===undefined?selectedTask.checklist.at(-1)?.parentId??null:newChecklistParentId;
+            if(event.shiftKey)parentId=Hierarchy.find(selectedTask.checklist,parentId)?.parentId??null;
+            else {
+                const siblings=selectedTask.checklist.filter(i=>parentId==null?i.parentId==null:Hierarchy.same(i.parentId,parentId));
+                if(siblings.length)parentId=siblings.at(-1).id;
+            }
+            newChecklistParentId=parentId;
+            const parent=Hierarchy.find(selectedTask.checklist,parentId);
+            input.closest('.addChecklistItem').style.setProperty('--depth',parent?Hierarchy.depth(selectedTask.checklist,parent)+1:0);
+            return;
+        }
         if (event.key === "Enter") {
             event.preventDefault();
 
@@ -676,10 +663,12 @@ function bindChecklistDeleteEvents(selectedTask) {
         button.addEventListener("click", function (event) {
             event.stopPropagation();
             const id = Number(this.dataset.id);
-            selectedTask.checklist = selectedTask.checklist.filter((item) => item.id !== id);
-            if (editingChecklistId === id) editingChecklistId = null;
-            saveData();
-            renderTree();
+            const remove = keep => {
+                Hierarchy.remove(selectedTask.checklist,id,keep); editingChecklistId = null;
+                saveData();renderTree();
+            };
+            if(Hierarchy.descendants(selectedTask.checklist,id).size>1)confirmDeletion(()=>remove(false),()=>remove(true));
+            else remove(false);
         });
     });
 }
@@ -776,36 +765,6 @@ function bindChecklistEditEvents(selectedTask) {
         input.addEventListener("keydown", function (event) {
             if (event.isComposing || event.keyCode === 229) return;
 
-            if (event.key === "Tab" && !event.shiftKey) {
-                event.preventDefault();
-
-                const currentId = Number(this.dataset.id);
-
-                const currentIndex = selectedTask.checklist.findIndex(
-                    item => item.id === currentId
-                );
-
-                if (
-                    currentIndex !== -1 &&
-                    currentIndex < selectedTask.checklist.length - 1
-                ) {
-                    saveChecklistEdit(this, selectedTask, false);
-
-                    const nextItem =
-                        selectedTask.checklist[currentIndex + 1];
-
-                    editingChecklistId = nextItem.id;
-
-                    editingCursorOffset = nextItem.text.length;
-
-                    renderTree();
-                } else {
-                    saveChecklistEdit(this, selectedTask);
-                }
-
-                return;
-            }
-
             // Alt / Shift + Enter → 改行
             if (event.key === "Enter" && (event.altKey || event.shiftKey)) {
                 event.preventDefault();
@@ -825,12 +784,14 @@ function bindChecklistEditEvents(selectedTask) {
                 event.preventDefault();
                 const index = selectedTask.checklist.findIndex(item => item.id === Number(this.dataset.id));
                 saveChecklistEdit(this, selectedTask, false);
-                const nextItem = selectedTask.checklist[index + 1];
+                const visible = Hierarchy.rows(selectedTask.checklist);
+                const nextItem = visible[visible.findIndex(item=>item.id===Number(this.dataset.id))+1];
                 if (nextItem) {
                     editingChecklistId = nextItem.id;
                     editingCursorOffset = nextItem.text.length;
                     showChecklistInput = false;
                 } else {
+                    newChecklistParentId=selectedTask.checklist[index]?.parentId??null;
                     showChecklistInput = true;
                 }
                 renderTree();
@@ -900,7 +861,8 @@ function initializeModal() {
     deleteButton.addEventListener("click", function (event) {
         event.stopPropagation();
 
-        confirmDeletion(deleteSelectedTask);
+        const branch=Hierarchy.descendants(tasks.children,selectedTaskId);
+        confirmDeletion(() => deleteSelectedTask(false),branch.size>1?() => deleteSelectedTask(true):null);
     });
 
     const modal = document.getElementById("taskModal");
@@ -972,12 +934,12 @@ function closeTaskModal() {
     localStorage.removeItem("selectedTaskId");
 }
 
-function deleteSelectedTask() {
+function deleteSelectedTask(keepChildren = false) {
     if (selectedTaskId === null) {
         return;
     }
 
-    tasks.children = tasks.children.filter((task) => task.id !== selectedTaskId);
+    Hierarchy.remove(tasks.children,selectedTaskId,keepChildren);
 
     selectedTaskId = null;
 
@@ -989,6 +951,7 @@ function deleteSelectedTask() {
 
 function renderTree() {
     if (MemoImages.isBusy()) return;
+    hierarchyDragCleanup?.();
 
     const modalContent = document.querySelector('.modalContent');
     const modalWasOpen = !document.getElementById('taskModal').classList.contains('hidden');
@@ -1042,6 +1005,8 @@ function normalizeColumns(data) {
     for (const task of data.children) {
         if (!ids.has(task.columnId)) task.columnId = data.columns[0].id;
     }
+    data.children = Hierarchy.normalize(data.children,true);
+    for(const task of data.children)task.checklist=Hierarchy.normalize(task.checklist||[]);
     if (!ids.has(activeColumnId)) activeColumnId = data.columns[0].id;
 }
 
@@ -1101,24 +1066,8 @@ function bindTaskDragEvents() {
             saveData();
         }
     }));
-    tree.querySelectorAll(".columnTasks").forEach(list => {
-        boardSortables.push(new Sortable(list, {
-            group: "board-tasks", animation: 120, draggable: ".task",
-            onEnd() {
-                const byId = new Map(tasks.children.map(task => [String(task.id), task]));
-                const ordered = [];
-                tree.querySelectorAll(".columnTasks").forEach(container => {
-                    container.querySelectorAll(":scope > .task").forEach(element => {
-                        const task = byId.get(element.dataset.id);
-                        task.columnId = container.dataset.columnId;
-                        ordered.push(task);
-                    });
-                });
-                tasks.children = ordered;
-                saveData();
-            }
-        }));
-    });
+    bindHierarchyRows(tree,tasks.children,'task');
+    bindHierarchyDrag(tree,tasks.children,'task');
 }
 
 document.getElementById("targetColumn").addEventListener("change", event => {
@@ -1298,9 +1247,12 @@ document.addEventListener("copy", event => {
         if (range.compareBoundaryPoints(0, part) > 0) part.setStart(range.startContainer, range.startOffset);
         if (range.compareBoundaryPoints(2, part) < 0) part.setEnd(range.endContainer, range.endOffset);
         const value = part.toString().trim().replace(/\r?\n/g, " ");
-        if (value) lines.push(value);
+        if (value) {
+            const task=findTask(tasks,selectedTaskId),item=task?.checklist.find(i=>String(i.id)===text.closest('.checkItem').dataset.id);
+            lines.push('\t'.repeat(item?Hierarchy.depth(task.checklist,item):0)+value);
+        }
     });
     if (!lines.length) return;
-    event.clipboardData.setData("text/plain", lines.join("\n"));
+    event.clipboardData.setData("text/plain", lines.length===1?lines[0].replace(/^\t+/, ""):lines.join("\n"));
     event.preventDefault();
 });

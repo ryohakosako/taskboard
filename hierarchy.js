@@ -1,0 +1,172 @@
+/* Shared hierarchy model. Arrays remain compatible with existing task/memo backups. */
+const Hierarchy = (() => {
+    const same = (a,b) => a != null && b != null && String(a) === String(b);
+    const find = (items,id) => items.find(item => same(item.id,id));
+    function normalize(items, columns = false) {
+        const ids = new Set(); let next = Math.max(0,...items.map(i=>Number(i.id)||0))+1;
+        for (const item of items) {
+            if (item.id == null || ids.has(String(item.id))) item.id = next++;
+            ids.add(String(item.id));
+        }
+        const map = new Map(items.map(i=>[String(i.id),i]));
+        for (const item of items) {
+            let parent = map.get(String(item.parentId));
+            if (!parent || same(parent.id,item.id) || (columns && parent.columnId !== item.columnId)) item.parentId = null;
+            const seen = new Set([String(item.id)]); let current = item;
+            while (current.parentId != null) {
+                if (seen.has(String(current.parentId))) { item.parentId = null; break; }
+                seen.add(String(current.parentId)); current = map.get(String(current.parentId));
+                if (!current) { item.parentId = null; break; }
+            }
+            item.collapsed = item.collapsed === true;
+        }
+        const children = new Map();
+        for (const item of items) {
+            const key = item.parentId == null ? null : String(item.parentId);
+            if (!children.has(key)) children.set(key,[]); children.get(key).push(item);
+        }
+        const ordered = [], stack = [...(children.get(null)||[])].reverse();
+        while (stack.length) { const item=stack.pop(); ordered.push(item); stack.push(...(children.get(String(item.id))||[]).slice().reverse()); }
+        return ordered;
+    }
+    function descendants(items,id) {
+        const found = new Set([String(id)]);
+        let changed = true;
+        while (changed) { changed=false; for(const i of items) if(i.parentId!=null&&found.has(String(i.parentId))&&!found.has(String(i.id))){found.add(String(i.id));changed=true;} }
+        return found;
+    }
+    function depth(items,item) {
+        const map=new Map(items.map(i=>[String(i.id),i]));let n=0,current=item;const seen=new Set();
+        while(current?.parentId!=null&&!seen.has(String(current.parentId))){seen.add(String(current.parentId));current=map.get(String(current.parentId));if(current)n++;}
+        return n;
+    }
+    function rows(items) {
+        const map=new Map(items.map(i=>[String(i.id),i]));
+        return items.filter(item=>{let p=map.get(String(item.parentId));const seen=new Set();while(p&&!seen.has(p.id)){if(p.collapsed)return false;seen.add(p.id);p=map.get(String(p.parentId));}return true;});
+    }
+    function move(items,id,parentId=null,beforeId=null,columnId) {
+        const item=find(items,id);if(!item)return false;
+        const branch=descendants(items,id),parent=parentId==null?null:find(items,parentId);
+        if(parentId!=null&&(!parent||branch.has(String(parentId))))return false;
+        if(beforeId!=null&&branch.has(String(beforeId)))return false;
+        const column=columnId??parent?.columnId??item.columnId;
+        if(parent&&parent.columnId!==undefined&&parent.columnId!==column)return false;
+        const moving=items.filter(i=>branch.has(String(i.id))),remaining=items.filter(i=>!branch.has(String(i.id)));
+        let index=beforeId==null?-1:remaining.findIndex(i=>same(i.id,beforeId));
+        if(beforeId!=null&&index<0)return false;
+        if(index<0){
+            if(parent){const family=descendants(remaining,parent.id);index=remaining.reduce((last,i,n)=>family.has(String(i.id))?n+1:last,0);}
+            else if(column!==undefined){index=remaining.reduce((last,i,n)=>i.columnId===column?n+1:last,remaining.length);}
+            else index=remaining.length;
+        }
+        const before=JSON.stringify(items);
+        item.parentId=parent?.id??null;
+        if(column!==undefined)for(const i of moving)i.columnId=column;
+        if(parent)parent.collapsed=false;
+        remaining.splice(index,0,...moving);items.splice(0,items.length,...normalize(remaining,column!==undefined));
+        return JSON.stringify(items)!==before;
+    }
+    function indent(items,id,out=false) {
+        const item=find(items,id);if(!item)return false;
+        if(out){const parent=find(items,item.parentId);if(!parent)return false;const family=descendants(items,parent.id);const after=items.findIndex(i=>same(i.id,parent.id));let n=after+1;while(n<items.length&&family.has(String(items[n].id)))n++;return move(items,id,parent.parentId,items[n]?.id??null,item.columnId);}
+        const siblings=items.filter(i=>(item.parentId==null?i.parentId==null:same(i.parentId,item.parentId))&&i.columnId===item.columnId);
+        const index=siblings.indexOf(item);return index>0?move(items,id,siblings[index-1].id,null,item.columnId):false;
+    }
+    function remove(items,id,keep=false) {
+        const item=find(items,id);if(!item)return;
+        if(keep){for(const child of items)if(same(child.parentId,id))child.parentId=item.parentId??null;items.splice(items.indexOf(item),1);}
+        else {const branch=descendants(items,id);items.splice(0,items.length,...items.filter(i=>!branch.has(String(i.id))));}
+    }
+    function parse(text) {
+        const lines=text.split(/\r\n|\r|\n/).filter(line=>line.trim());
+        const measured=lines.map(line=>{const prefix=line.match(/^[\t \u3000]*/)[0];let width=0;for(const c of prefix)width+=c==='\t'?4:c==='\u3000'?2:1;return {text:line.slice(prefix.length).trim(),width};});
+        const widths=[...new Set(lines.map(line=>line.match(/^[\t \u3000]*/)[0].replaceAll('\t','').replaceAll('　','  ').length).filter(Boolean))].sort((a,b)=>a-b);
+        const unit=widths.reduce((g,n)=>{while(n){const r=g%n;g=n;n=r;}return g;},4)||4;
+        return measured.map((l,i)=>{const prefix=lines[i].match(/^[\t \u3000]*/)[0];const tabs=(prefix.match(/\t/g)||[]).length;return {text:l.text,depth:tabs+Math.floor((l.width-tabs*4)/unit)};});
+    }
+    return {same,find,normalize,descendants,depth,rows,move,indent,remove,parse};
+})();
+
+function hierarchyToggle(items,item) {
+    const hasChildren=items.some(i=>Hierarchy.same(i.parentId,item.id));
+    return hasChildren?'<button type="button" class="hierarchyToggle" aria-label="'+(item.collapsed?'展開':'折りたたむ')+'" aria-expanded="'+!item.collapsed+'">'+(item.collapsed?'▸':'▾')+'</button>':'<span class="hierarchySpacer" aria-hidden="true"></span>';
+}
+function hierarchyFocus(kind,id,editing=false,offset=null) {
+    const selector=kind==='task'?'.task[data-id="'+id+'"]':'.checkItem[data-id="'+id+'"]';
+    const row=document.querySelector(selector);const input=editing?row?.querySelector('textarea'):null;
+    const target=input||row;target?.focus({preventScroll:true});
+    if(input&&offset!=null)input.setSelectionRange(Math.min(offset,input.value.length),Math.min(offset,input.value.length));
+}
+let pendingHierarchyEdit=null;
+function bindHierarchyRows(container,items,kind) {
+    container.querySelectorAll(kind==='task'?'.task':'.checkItem[data-id]').forEach(row=>{
+        const item=Hierarchy.find(items,row.dataset.id);if(!item)return;
+        row.querySelector('.hierarchyToggle')?.addEventListener('click',event=>{event.stopPropagation();item.collapsed=!item.collapsed;saveData();renderTree();hierarchyFocus(kind,item.id);});
+        row.addEventListener('input',()=>{pendingHierarchyEdit=null;});
+        row.addEventListener('keydown',event=>{
+            if(event.ctrlKey&&event.key.toLowerCase()==='z'&&!event.shiftKey&&!event.altKey&&!event.isComposing&&pendingHierarchyEdit?.id===item.id&&pendingHierarchyEdit.snapshot===savedSnapshot&&event.target.matches('textarea')){
+                event.preventDefault();event.stopPropagation();pendingHierarchyEdit=null;restoreHistory(undoHistory,redoHistory);return;
+            }
+            if(event.key!=='Tab'||event.defaultPrevented||event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey||event.target.closest('button,a,input,[contenteditable]'))return;
+            event.preventDefault();event.stopPropagation();
+            const input=row.querySelector('textarea'),offset=input?.selectionStart;
+            if(input)item.text=input.value.trim();
+            const changed=Hierarchy.indent(items,item.id,event.shiftKey);
+            if(!changed){if(input)saveData();return;}
+            if(input){editingChecklistId=item.id;editingCursorOffset=offset;}
+            saveData();if(input)pendingHierarchyEdit={id:item.id,snapshot:savedSnapshot};renderTree();hierarchyFocus(kind,item.id,!!input,offset);
+        });
+        if(kind==='task')row.querySelector('.taskDone')?.addEventListener('click',event=>{event.stopPropagation();item.done=!item.done;saveData();renderTree();hierarchyFocus(kind,item.id);});
+    });
+}
+
+// One pointer gesture moves an entire branch. The model is untouched until release.
+let hierarchyDragCleanup=null;
+function bindHierarchyDrag(container,items,kind) {
+    container.onpointerdown=event=>{
+        if(event.button!==0||event.isPrimary===false||event.shiftKey||MemoImages.isBusy()||document.querySelector('dialog[open]')||event.target.closest('button,a,input,textarea,.checkMark,.taskCheckMark,[contenteditable]'))return;
+        const row=event.target.closest(kind==='task'?'.task':'.checkItem[data-id]');if(!row)return;
+        const item=Hierarchy.find(items,row.dataset.id);if(!item)return;
+        const branch=Hierarchy.descendants(items,item.id),startX=event.clientX,startY=event.clientY,originalDepth=Hierarchy.depth(items,item);
+        const originLeft=(kind==='task'?row.closest('.columnTasks'):container).getBoundingClientRect().left;
+        let active=false,guide=null,ghost=null,projection=null,point=null,raf=null;
+        const sourceRows=()=>[...container.querySelectorAll('[data-id]')].filter(r=>branch.has(String(r.dataset.id)));
+        const finish=()=>{document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancel);document.removeEventListener('keydown',escape,true);window.removeEventListener('blur',cancel);if(raf)cancelAnimationFrame(raf);guide?.remove();ghost?.remove();sourceRows().forEach(r=>r.classList.remove('hierarchyMoving'));document.body.classList.remove('hierarchyDragging');hierarchyDragCleanup=null;};
+        function calculate(){
+            if(!point)return;
+            const zones=kind==='task'?[...container.querySelectorAll('.columnTasks')]:[container];
+            const zone=zones.find(z=>{const r=z.getBoundingClientRect();return point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom;});
+            projection=null;if(!zone){guide.hidden=true;return;}
+            const columnId=kind==='task'?zone.dataset.columnId:undefined;
+            const remaining=items.filter(i=>!branch.has(String(i.id))&&(kind!=='task'||i.columnId===columnId));
+            const candidates=[...zone.querySelectorAll(kind==='task'?'.task':'.checkItem[data-id]')].filter(r=>!branch.has(String(r.dataset.id)));
+            let next=candidates.find(r=>point.y<r.getBoundingClientRect().top+r.getBoundingClientRect().height/2);
+            const beforeId=next?Hierarchy.find(remaining,next.dataset.id)?.id:null;
+            const index=beforeId==null?remaining.length:remaining.findIndex(i=>Hierarchy.same(i.id,beforeId));
+            const prevRow=next?candidates[candidates.indexOf(next)-1]:candidates.at(-1);
+            const prev=Hierarchy.find(remaining,prevRow?.dataset.id),following=remaining[index];
+            const max=prev?Hierarchy.depth(remaining,prev)+1:0,min=following?Hierarchy.depth(remaining,following):0;
+            const horizontal=point.x-zone.getBoundingClientRect().left-(startX-originLeft);
+            const depth=Math.max(min,Math.min(max,originalDepth+Math.round(horizontal/24)));
+            let parent=null;if(depth){for(let n=index-1;n>=0;n--)if(Hierarchy.depth(remaining,remaining[n])===depth-1){parent=remaining[n];break;}}
+            if(depth&&!parent){guide.hidden=true;return;}
+            const rect=zone.getBoundingClientRect(),last=candidates.at(-1);
+            const y=next?next.getBoundingClientRect().top-2:last?last.getBoundingClientRect().bottom+2:rect.top+12;
+            projection={parentId:parent?.id??null,beforeId,columnId,depth};
+            guide.hidden=false;guide.textContent='階層 '+(depth+1);Object.assign(guide.style,{left:(rect.left+8+depth*24)+'px',top:y+'px',width:Math.max(30,rect.width-16-depth*24)+'px'});
+        }
+        function tick(){raf=null;if(!active)return;const scroller=kind==='checklist'?container.closest('.modalContent'):document.querySelector('.main');const bounds=scroller.getBoundingClientRect();let dy=0;if(point.y<bounds.top+42)dy=-10;else if(point.y>bounds.bottom-42)dy=10;const old=scroller.scrollTop;if(dy)scroller.scrollTop+=dy;calculate();if(scroller.scrollTop!==old)raf=requestAnimationFrame(tick);}
+        function move(e){
+            if(e.pointerId!==event.pointerId)return;
+            if(!active&&Math.hypot(e.clientX-startX,e.clientY-startY)<6)return;
+            if(!active){active=true;document.body.classList.add('hierarchyDragging');sourceRows().forEach(r=>r.classList.add('hierarchyMoving'));guide=document.createElement('div');guide.className='hierarchyDropGuide';guide.setAttribute('aria-hidden','true');ghost=row.cloneNode(true);ghost.removeAttribute('id');ghost.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));ghost.classList.add('hierarchyDragGhost');ghost.setAttribute('aria-hidden','true');ghost.style.width=Math.min(360,row.getBoundingClientRect().width)+'px';document.body.append(guide,ghost);}
+            e.preventDefault();point={x:e.clientX,y:e.clientY};ghost.style.left=e.clientX+12+'px';ghost.style.top=e.clientY+12+'px';calculate();if(!raf)raf=requestAnimationFrame(tick);
+        }
+        function up(e){if(e.pointerId!==event.pointerId)return;const target=projection;const wasActive=active;finish();if(!wasActive)return;const suppress=e=>{if(e.detail>0){e.preventDefault();e.stopImmediatePropagation();}};container.addEventListener('click',suppress,{capture:true,once:true});setTimeout(()=>container.removeEventListener('click',suppress,true),0);if(target&&Hierarchy.move(items,item.id,target.parentId,target.beforeId,target.columnId)){saveData();renderTree();hierarchyFocus(kind,item.id);} }
+        function cancel(){finish();}
+        function escape(e){if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cancel();}}
+        hierarchyDragCleanup?.();hierarchyDragCleanup=cancel;
+        document.addEventListener('pointermove',move,{passive:false});document.addEventListener('pointerup',up);document.addEventListener('pointercancel',cancel);document.addEventListener('keydown',escape,true);window.addEventListener('blur',cancel);
+    };
+    container.ondragstart=event=>{if(event.target.closest('.task,.checkItem'))event.preventDefault();};
+}

@@ -642,3 +642,19 @@ h1 {
 .memoImageMoving { opacity: .35; outline: 1px dashed #8cc7ff; cursor: grabbing; }
 .memoImageMoving .memoResizeHandle { display: none; }
 .memoDragGhost { position: fixed; left: -10000px; top: -10000px; height: auto; opacity: .85; pointer-events: none; border: 2px solid #8cc7ff; border-radius: 4px; }
+/* Indentation follows the saved parent chain. Controls stay small and unobtrusive. */
+.task { margin-left: calc(5px + var(--depth, 0) * 24px); gap: 8px; min-width: 210px; }
+.checkItem { padding-left: calc(var(--depth, 0) * 24px); }
+.task[aria-level]:not([aria-level="1"]), .checkItem[aria-level]:not([aria-level="1"]) { border-left: 1px solid #657481; }
+.hierarchyToggle, .hierarchySpacer { position: relative; z-index: 1; flex: 0 0 18px; width: 18px; height: 24px; box-sizing: border-box; }
+.hierarchyToggle { border: 0; padding: 0; background: transparent; color: #c9d9e5; cursor: pointer; font-size: 16px; }
+.hierarchyToggle:hover { color: #8cc7ff; }
+.taskDone { position: relative; z-index: 1; flex-shrink: 0; accent-color: #83cfa0; cursor: pointer; }
+.taskCompleted .taskTitle { text-decoration: line-through; opacity: .7; }
+.task:focus-visible, .checkItem:focus-visible { outline: 2px solid #8cc7ff; outline-offset: 1px; }
+.hierarchyDragging { user-select: none; cursor: grabbing; }
+.hierarchyMoving { opacity: .35; }
+.hierarchyDragGhost { position: fixed !important; z-index: 2200; pointer-events: none; margin: 0 !important; opacity: .85; background: #444; box-shadow: 0 5px 20px #0008; border: 1px solid #8cc7ff; }
+.hierarchyDropGuide { position: fixed; z-index: 2201; height: 2px; background: #68b9ff; color: #a9d9ff; font: 11px/16px sans-serif; text-align: right; pointer-events: none; box-shadow: 0 0 5px #68b9ff80; }
+.hierarchyDropGuide::before { content: ''; position: absolute; left: -3px; top: -2px; width: 6px; height: 6px; border-radius: 50%; background: #68b9ff; }
+.hierarchyDropGuide[hidden], #keepChildrenButton[hidden] { display: none; }
