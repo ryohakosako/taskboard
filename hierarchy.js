@@ -1,3 +1,31 @@
+// Small visual-only motion helpers; stored data and insertion coordinates stay unchanged.
+const DragMotion = (() => {
+    const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function capture(root, selector, key) {
+        return new Map([...root.querySelectorAll(selector)].map(node => [key ? node.dataset[key] : node, node.getBoundingClientRect()]));
+    }
+    function settle(root, selector, key, before, live=false) {
+        const gentle = !live && reduced();
+        const moves = [...root.querySelectorAll(selector)].map(node => {
+            const old = before.get(key ? node.dataset[key] : node), rect = node.getBoundingClientRect();
+            return {node, rect, dx: old ? old.left - rect.left : 0, dy: old ? old.top - rect.top : 0};
+        });
+        for (const {node, rect, dx, dy} of moves) {
+            if ((!dx && !dy) || !rect.width || rect.bottom < 0 || rect.top > innerHeight) continue;
+            const scale = Math.min(1, (gentle ? 12 : 240) / Math.hypot(dx,dy));
+            node.animate([{transform:'translate3d('+(dx*scale)+'px,'+(dy*scale)+'px,0)'},{transform:'none'}], {duration:gentle?90:180,easing:'cubic-bezier(0.2, 0, 0, 1)'});
+        }
+    }
+    function edgeSpeed(position, start, end, margin=56) {
+        if (position < start || position > end) return 0;
+        const edge = Math.min(margin, (end-start)/3);
+        if (position < start+edge) return -14 * Math.pow(1-(position-start)/edge, 2);
+        if (position > end-edge) return 14 * Math.pow(1-(end-position)/edge, 2);
+        return 0;
+    }
+    return {capture,settle,edgeSpeed};
+})();
+
 /* Shared hierarchy model. Arrays remain compatible with existing task/memo backups. */
 const Hierarchy = (() => {
     const same = (a,b) => a != null && b != null && String(a) === String(b);
@@ -128,18 +156,50 @@ function bindHierarchyDrag(container,items,kind) {
         const item=Hierarchy.find(items,row.dataset.id);if(!item)return;
         const branch=Hierarchy.descendants(items,item.id),startX=event.clientX,startY=event.clientY,originalDepth=Hierarchy.depth(items,item);
         const originLeft=(kind==='task'?row.closest('.columnTasks'):container).getBoundingClientRect().left;
-        let active=false,guide=null,ghost=null,projection=null,point=null,raf=null;
-        const sourceRows=()=>[...container.querySelectorAll('[data-id]')].filter(r=>branch.has(String(r.dataset.id)));
-        const finish=()=>{document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancel);document.removeEventListener('keydown',escape,true);window.removeEventListener('blur',cancel);if(raf)cancelAnimationFrame(raf);guide?.remove();ghost?.remove();sourceRows().forEach(r=>r.classList.remove('hierarchyMoving'));document.body.classList.remove('hierarchyDragging');hierarchyDragCleanup=null;};
+        let active=false,guide=null,ghost=null,projection=null,point=null,raf=null,lastFrame=null,originalRows=[],liveTarget=null,grabX=0,grabY=0;
+        const rowSelector=kind==='task'?'.task[data-id]':'.checkItem[data-id]';
+        const sourceRows=()=>[...container.querySelectorAll(rowSelector)].filter(r=>branch.has(String(r.dataset.id)));
+        // Only the DOM previews a new order. Cancel always restores the original nodes.
+        function restorePreview(animate=false){
+            if(!liveTarget)return;
+            const before=animate?DragMotion.capture(container,rowSelector,'id'):null;
+            for(const saved of [...originalRows].reverse()){
+                saved.parent.insertBefore(saved.node,saved.next?.parentNode===saved.parent?saved.next:null);
+                if(saved.depth)saved.node.style.setProperty('--depth',saved.depth);else saved.node.style.removeProperty('--depth');
+            }
+            liveTarget=null;
+            if(before)DragMotion.settle(container,rowSelector,'id',before,true);
+        }
+        function preview(zone,next,depth){
+            if(liveTarget?.zone===zone&&liveTarget.next===next&&liveTarget.depth===depth)return;
+            const before=DragMotion.capture(container,rowSelector,'id');
+            for(const saved of originalRows){
+                zone.insertBefore(saved.node,next);
+                saved.node.style.setProperty('--depth',Math.max(0,Hierarchy.depth(items,Hierarchy.find(items,saved.node.dataset.id))-originalDepth+depth));
+            }
+            liveTarget={zone,next,depth};
+            DragMotion.settle(container,rowSelector,'id',before);
+        }
+        function layoutRect(node){
+            const rect=node.getBoundingClientRect(),transform=getComputedStyle(node).transform;
+            const shift=transform==='none'?0:new DOMMatrixReadOnly(transform).m42;
+            return {top:rect.top-shift,bottom:rect.bottom-shift,height:rect.height};
+        }
+        const finish=()=>{document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancel);document.removeEventListener('keydown',escape,true);window.removeEventListener('blur',cancel);if(raf)cancelAnimationFrame(raf);restorePreview();sourceRows().forEach(r=>r.classList.remove('hierarchyLiveSlot'));guide?.remove();ghost?.remove();sourceRows().forEach(r=>r.classList.remove('hierarchyMoving'));document.body.classList.remove('hierarchyDragging');if(kind==='task')BoardSidebar.clearTaskDrop();hierarchyDragCleanup=null;};
         function calculate(){
             if(!point)return;
+            if(kind==='task'){
+                document.querySelectorAll('.sidebarGroup').forEach(g=>g.classList.remove('sidebarDropGroup'));
+                const drop=BoardSidebar.taskDropTarget(point);
+                if(drop){restorePreview(true);projection=drop;guide.hidden=false;guide.textContent='タスクを登録';Object.assign(guide.style,{left:drop.left+'px',top:drop.y+'px',width:drop.width+'px'});document.querySelectorAll('.sidebarGroup').forEach(g=>g.classList.toggle('sidebarDropGroup',g.dataset.groupId===drop.sidebarGroupId));return;}
+            }
             const zones=kind==='task'?[...container.querySelectorAll('.columnTasks')]:[container];
             const zone=zones.find(z=>{const r=z.getBoundingClientRect();return point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom;});
-            projection=null;if(!zone){guide.hidden=true;return;}
+            projection=null;if(!zone){restorePreview(true);guide.hidden=true;return;}
             const columnId=kind==='task'?zone.dataset.columnId:undefined;
             const remaining=items.filter(i=>!branch.has(String(i.id))&&(kind!=='task'||i.columnId===columnId));
             const candidates=[...zone.querySelectorAll(kind==='task'?'.task':'.checkItem[data-id]')].filter(r=>!branch.has(String(r.dataset.id)));
-            let next=candidates.find(r=>point.y<r.getBoundingClientRect().top+r.getBoundingClientRect().height/2);
+            let next=candidates.find(r=>point.y<layoutRect(r).top+layoutRect(r).height/2);
             const beforeId=next?Hierarchy.find(remaining,next.dataset.id)?.id:null;
             const index=beforeId==null?remaining.length:remaining.findIndex(i=>Hierarchy.same(i.id,beforeId));
             const prevRow=next?candidates[candidates.indexOf(next)-1]:candidates.at(-1);
@@ -148,20 +208,32 @@ function bindHierarchyDrag(container,items,kind) {
             const horizontal=point.x-zone.getBoundingClientRect().left-(startX-originLeft);
             const depth=Math.max(min,Math.min(max,originalDepth+Math.round(horizontal/24)));
             let parent=null;if(depth){for(let n=index-1;n>=0;n--)if(Hierarchy.depth(remaining,remaining[n])===depth-1){parent=remaining[n];break;}}
-            if(depth&&!parent){guide.hidden=true;return;}
+            if(depth&&!parent){restorePreview(true);guide.hidden=true;return;}
+            preview(zone,next,depth);
             const rect=zone.getBoundingClientRect(),last=candidates.at(-1);
-            const y=next?next.getBoundingClientRect().top-2:last?last.getBoundingClientRect().bottom+2:rect.top+12;
+            const y=sourceRows().length?layoutRect(sourceRows()[0]).top-2:next?layoutRect(next).top-2:last?layoutRect(last).bottom+2:rect.top+12;
             projection={parentId:parent?.id??null,beforeId,columnId,depth};
             guide.hidden=false;guide.textContent='階層 '+(depth+1);Object.assign(guide.style,{left:(rect.left+8+depth*24)+'px',top:y+'px',width:Math.max(30,rect.width-16-depth*24)+'px'});
         }
-        function tick(){raf=null;if(!active)return;const scroller=kind==='checklist'?container.closest('.modalContent'):document.querySelector('.main');const bounds=scroller.getBoundingClientRect();let dy=0;if(point.y<bounds.top+42)dy=-10;else if(point.y>bounds.bottom-42)dy=10;const old=scroller.scrollTop;if(dy)scroller.scrollTop+=dy;calculate();if(scroller.scrollTop!==old)raf=requestAnimationFrame(tick);}
+        function tick(now){
+            raf=null;if(!active)return;
+            const sidebar=kind==='task'&&projection?.sidebarGroupId;
+            const scroller=sidebar?document.getElementById('boardSidebar'):kind==='checklist'?container.closest('.modalContent'):document.querySelector('.main');
+            const bounds=scroller.getBoundingClientRect(),dt=lastFrame?Math.min(32,now-lastFrame)/16.67:1;lastFrame=now;
+            const dy=DragMotion.edgeSpeed(point.y,bounds.top,Math.min(bounds.bottom,innerHeight));
+            const dx=kind==='task'&&!sidebar?DragMotion.edgeSpeed(point.x,Math.max(bounds.left,0),Math.min(bounds.right,innerWidth)):0;
+            const oldY=scroller.scrollTop,oldX=scroller.scrollLeft;
+            if(dy)scroller.scrollTop+=dy*dt;if(dx)scroller.scrollLeft+=dx*dt;
+            calculate();
+            if(scroller.scrollTop!==oldY||scroller.scrollLeft!==oldX)raf=requestAnimationFrame(tick);else lastFrame=null;
+        }
         function move(e){
             if(e.pointerId!==event.pointerId)return;
             if(!active&&Math.hypot(e.clientX-startX,e.clientY-startY)<6)return;
-            if(!active){active=true;document.body.classList.add('hierarchyDragging');sourceRows().forEach(r=>r.classList.add('hierarchyMoving'));guide=document.createElement('div');guide.className='hierarchyDropGuide';guide.setAttribute('aria-hidden','true');ghost=row.cloneNode(true);ghost.removeAttribute('id');ghost.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));ghost.classList.add('hierarchyDragGhost');ghost.setAttribute('aria-hidden','true');ghost.style.width=Math.min(360,row.getBoundingClientRect().width)+'px';document.body.append(guide,ghost);}
-            e.preventDefault();point={x:e.clientX,y:e.clientY};ghost.style.left=e.clientX+12+'px';ghost.style.top=e.clientY+12+'px';calculate();if(!raf)raf=requestAnimationFrame(tick);
+            if(!active){active=true;const startRect=row.getBoundingClientRect();grabX=Math.min(startX-startRect.left,Math.min(520,startRect.width)-12);grabY=startY-startRect.top;originalRows=sourceRows().map(node=>({node,parent:node.parentNode,next:node.nextSibling,depth:node.style.getPropertyValue('--depth')}));document.body.classList.add('hierarchyDragging');if(kind==='task')document.body.classList.add('sidebarBoardDragging');sourceRows().forEach(r=>r.classList.add('hierarchyMoving','hierarchyLiveSlot'));guide=document.createElement('div');guide.className='hierarchyDropGuide';guide.setAttribute('aria-hidden','true');ghost=row.cloneNode(true);ghost.removeAttribute('id');ghost.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));ghost.classList.remove('hierarchyLiveSlot');ghost.classList.add('hierarchyDragGhost');ghost.setAttribute('aria-hidden','true');ghost.style.width=Math.min(520,row.getBoundingClientRect().width)+'px';document.body.append(guide,ghost);}
+            e.preventDefault();point={x:e.clientX,y:e.clientY};ghost.style.transform='translate3d('+(e.clientX-grabX)+'px,'+(e.clientY-grabY)+'px,0)';calculate();if(!raf)raf=requestAnimationFrame(tick);
         }
-        function up(e){if(e.pointerId!==event.pointerId)return;const target=projection;const wasActive=active;finish();if(!wasActive)return;const suppress=e=>{if(e.detail>0){e.preventDefault();e.stopImmediatePropagation();}};container.addEventListener('click',suppress,{capture:true,once:true});setTimeout(()=>container.removeEventListener('click',suppress,true),0);if(target&&Hierarchy.move(items,item.id,target.parentId,target.beforeId,target.columnId)){saveData();renderTree();hierarchyFocus(kind,item.id);} }
+        function up(e){if(e.pointerId!==event.pointerId)return;const target=projection;const wasActive=active;const previewBefore=active?DragMotion.capture(container,rowSelector,'id'):null;finish();if(!wasActive)return;const suppress=e=>{if(e.detail>0){e.preventDefault();e.stopImmediatePropagation();}};container.addEventListener('click',suppress,{capture:true,once:true});setTimeout(()=>container.removeEventListener('click',suppress,true),0);if(target?.sidebarGroupId){BoardSidebar.registerDraggedTask(item.id,target);return;}if(target&&Hierarchy.move(items,item.id,target.parentId,target.beforeId,target.columnId)){const selector=kind==='task'?'.task[data-id]':'.checkItem[data-id]';const before=previewBefore||DragMotion.capture(container,selector,'id');saveData();renderTree();DragMotion.settle(kind==='task'?document.getElementById('tree'):document.getElementById('sortableChecklist'),selector,'id',before);hierarchyFocus(kind,item.id);} }
         function cancel(){finish();}
         function escape(e){if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cancel();}}
         hierarchyDragCleanup?.();hierarchyDragCleanup=cancel;

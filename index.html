@@ -9,6 +9,15 @@
 </head>
 
 <body>
+    <aside id="boardSidebar" aria-label="ボードのグループ管理">
+        <header class="sidebarTitle"><strong>ピックアップ</strong><button id="closeBoardSidebar" type="button" aria-label="サイドバーを閉じる">×</button></header>
+        <button id="sidebarAllBoards" type="button">すべてのボード</button>
+        <div id="sidebarGroups"></div>
+        <button id="sidebarAddGroup" type="button">＋ グループを追加</button>
+    </aside>
+    <button id="sidebarBackdrop" type="button" aria-label="サイドバーを閉じる" hidden></button>
+    <main id="boardWorkspace">
+        <div class="boardToolbar"><button id="toggleBoardSidebar" type="button" aria-label="サイドバーを開閉" aria-controls="boardSidebar" aria-expanded="true">☰</button><span id="boardFilterLabel">すべてのボード</span></div>
     <div id="input">
         <select id="targetColumn" aria-label="タスクの追加先の列"></select>
         <input id="taskName" placeholder="タスク名">
@@ -32,6 +41,8 @@
             <button id="backupButton">エクスポート</button>
         </div>
     </div>
+
+    </main>
 
     <div id="taskModal" class="hidden">
 
@@ -76,6 +87,17 @@
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     <script src="memo-images.js"></script>
     <script src="hierarchy.js"></script>
+    <dialog id="sidebarEditDialog" aria-labelledby="sidebarEditTitle">
+        <form id="sidebarEditForm">
+            <h2 id="sidebarEditTitle">グループを編集</h2>
+            <label>名前<input id="sidebarEditName" required maxlength="120" autocomplete="off"></label>
+            <label id="sidebarColorField">色<input id="sidebarEditColor" type="color" value="#68b9ff"></label>
+            <label id="sidebarAssignmentField" hidden>登録先グループ<select id="sidebarEditGroup"></select></label>
+            <p id="sidebarEditHint"></p>
+            <div class="sidebarDialogActions"><button id="sidebarEditRemove" type="button">削除</button><button id="sidebarEditCancel" type="button">キャンセル</button><button type="submit">保存</button></div>
+        </form>
+    </dialog>
+    <script src="board-sidebar.js"></script>
     <script src="script.js"></script>
 
 </body>

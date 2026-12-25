@@ -27,6 +27,7 @@ function saveData() {
         redoHistory.length = 0;
     }
     savedSnapshot = snapshot;
+    BoardSidebar.refreshProgress(tasks,getProgress);
 }
 
 function restoreHistory(from, to) {
@@ -44,7 +45,7 @@ function restoreHistory(from, to) {
 
 document.addEventListener("keydown", (event) => {
     if (!event.ctrlKey || event.altKey || event.isComposing ||
-        event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])") ||
+        event.target.closest("input:not([type='checkbox']):not([type='radio']), textarea, select, [contenteditable]:not([contenteditable='false'])") ||
         document.querySelector("dialog[open]")) return;
     const key = event.key.toLowerCase();
     if (key !== "z" && key !== "y") return;
@@ -1004,9 +1005,15 @@ function normalizeColumns(data) {
     for (const task of data.children) {
         if (!ids.has(task.columnId)) task.columnId = data.columns[0].id;
     }
-    data.children = Hierarchy.normalize(data.children,true);
-    for(const task of data.children)task.checklist=Hierarchy.normalize(task.checklist||[]);
+    const normalized=Hierarchy.normalize(data.children,true);
+    data.children.splice(0,data.children.length,...normalized);
+    for(const task of data.children){
+        if(!Array.isArray(task.checklist))task.checklist=[];
+        const items=Hierarchy.normalize(task.checklist);
+        task.checklist.splice(0,task.checklist.length,...items);
+    }
     if (!ids.has(activeColumnId)) activeColumnId = data.columns[0].id;
+    BoardSidebar.normalize(data);
 }
 
 function escapeHtml(value) {
@@ -1019,7 +1026,9 @@ function renderColumns() {
     boardSortables.forEach(sortable => sortable.destroy());
     boardSortables = [];
     const tree = document.getElementById("tree");
-    tree.innerHTML = tasks.columns.map(column =>
+    const visibleColumns=BoardSidebar.visible(tasks);
+    if(!visibleColumns.some(c=>c.id===activeColumnId)&&visibleColumns.length)activeColumnId=visibleColumns[0].id;
+    tree.innerHTML = visibleColumns.map(column =>
         '<section class="boardColumn" data-column-id="' + escapeHtml(column.id) + '">' +
         '<header class="columnHeader"><span class="columnDragHandle" title="列を移動" aria-label="列を移動">⠿</span>' +
         '<input class="columnName" aria-label="列名" value="' + escapeHtml(column.name) + '">' +
@@ -1027,8 +1036,13 @@ function renderColumns() {
         '<div class="columnTasks" data-column-id="' + escapeHtml(column.id) + '">' + createTaskList(column.id) + '</div></section>'
     ).join("");
     const select = document.getElementById("targetColumn");
-    select.innerHTML = tasks.columns.map(column => '<option value="' + escapeHtml(column.id) + '">' + escapeHtml(column.name) + '</option>').join("");
+    select.innerHTML = visibleColumns.map(column => '<option value="' + escapeHtml(column.id) + '">' + escapeHtml(column.name) + '</option>').join("");
     select.value = activeColumnId;
+    select.disabled=!visibleColumns.length;
+    document.getElementById('addButton').disabled=!visibleColumns.length;
+    document.getElementById('addButtonBottom').disabled=!visibleColumns.length;
+    if(!visibleColumns.length)tree.innerHTML='<p class="boardFilterEmpty">この表示に該当するボードはありません。右側の＋から追加できます。</p>';
+    BoardSidebar.render(tasks);
     tree.querySelectorAll(".boardColumn").forEach(section => {
         const column = tasks.columns.find(column => column.id === section.dataset.columnId);
         const input = section.querySelector(".columnName");
@@ -1058,10 +1072,15 @@ function renderColumns() {
 function bindTaskDragEvents() {
     const tree = document.getElementById("tree");
     boardSortables.push(new Sortable(tree, {
-        animation: 120, draggable: ".boardColumn", handle: ".columnDragHandle",
-        onEnd() {
+        animation: 180, easing: "cubic-bezier(0.2, 0, 0, 1)", draggable: ".boardColumn", handle: ".columnDragHandle",
+        forceFallback:true,fallbackOnBody:true,fallbackTolerance:5,
+        onEnd(evt) {
+            if(evt.to!==tree)return;
             const columns = new Map(tasks.columns.map(column => [column.id, column]));
-            tasks.columns = [...tree.querySelectorAll(":scope > .boardColumn")].map(section => columns.get(section.dataset.columnId));
+            const orderIds=[...tree.querySelectorAll(':scope > .boardColumn')].filter(section=>section.style.display!=='none').map(section=>section.dataset.columnId);
+            const ordered=[...new Set(orderIds)].map(id=>columns.get(id)).filter(Boolean);
+            const shown=new Set(ordered.map(c=>c.id));let index=0;
+            tasks.columns=tasks.columns.map(c=>shown.has(c.id)?ordered[index++]:c);
             saveData();
         }
     }));
@@ -1074,6 +1093,7 @@ document.getElementById("targetColumn").addEventListener("change", event => {
 });
 document.getElementById("addColumnButton").addEventListener("click", () => {
     const column = {id: "column-" + crypto.randomUUID(), name: "新しい列"};
+    BoardSidebar.prepareNew(tasks,column);
     tasks.columns.push(column);
     activeColumnId = column.id;
     saveData();

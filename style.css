@@ -656,3 +656,97 @@ h1 {
 .hierarchyDropGuide { position: fixed; z-index: 2201; height: 2px; background: #68b9ff; color: #a9d9ff; font: 11px/16px sans-serif; text-align: right; pointer-events: none; box-shadow: 0 0 5px #68b9ff80; }
 .hierarchyDropGuide::before { content: ''; position: absolute; left: -3px; top: -2px; width: 6px; height: 6px; border-radius: 50%; background: #68b9ff; }
 .hierarchyDropGuide[hidden], #keepChildrenButton[hidden] { display: none; }
+/* Board classification is independent of the original horizontal board layout. */
+#boardWorkspace { min-width: 0; }
+body.sidebarOpen #boardWorkspace { margin-left: 270px; }
+.boardToolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; color: #bdc7d1; }
+#toggleBoardSidebar { border: 1px solid #535d68; border-radius: 5px; background: #30353b; color: #ddd; cursor: pointer; padding: 4px 9px; font-size: 18px; }
+#boardSidebar { position: fixed; inset: 0 auto 0 0; z-index: 50; width: 270px; box-sizing: border-box; padding: 18px 12px; overflow-y: auto; background: #292d32; border-right: 1px solid #484f58; }
+#boardSidebar[hidden], #sidebarBackdrop[hidden] { display: none; }
+.sidebarTitle { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 15px; }
+#boardSidebar button { font: inherit; color: #d9e0e7; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
+#boardSidebar button:hover { background: #3d4651; }
+#closeBoardSidebar { font-size: 22px !important; }
+#sidebarAllBoards, #sidebarAddGroup { display: block; width: 100%; padding: 9px; text-align: left; }
+#sidebarAllBoards[aria-pressed="true"], #boardSidebar button[aria-pressed="true"] { background: #3d5064; color: #e6f3ff; }
+.sidebarGroup { margin: 12px 0; }
+.sidebarGroupHeader { display: flex; align-items: center; gap: 3px; min-height: 32px; }
+.sidebarGroupHeader, #boardSidebar .sidebarGroupName { cursor: grab; }
+#boardSidebar .sidebarGroupCollapse, #boardSidebar .sidebarGroupEdit { cursor: pointer; }
+.sidebarGroupCollapse { flex-shrink: 0; width: 19px; padding: 2px !important; }
+.sidebarGroupName { min-width: 0; flex: 1; display: flex; align-items: center; gap: 7px; padding: 5px 2px; text-align: left; overflow-wrap: anywhere; }
+.sidebarGroupName i { width: 8px; height: 8px; background: var(--group-color); border-radius: 50%; flex-shrink: 0; }
+.sidebarGroupCount { color: #a9b4bf; min-width: 15px; text-align: center; font-size: 12px; }
+.sidebarGroupEdit, .sidebarBoardEdit { flex-shrink: 0; width: 24px; }
+.sidebarBoardList { min-height: 30px; margin-left: 17px; padding: 3px 4px; border: 1px solid transparent; border-radius: 5px; }
+.sidebarBoard { display: grid; grid-template-columns: minmax(0,1fr) 23px; align-items: center; column-gap: 4px; border-radius: 5px; padding: 5px 1px; }
+.sidebarBoard[hidden] { display: none; }
+.sidebarBoardName { overflow-wrap: anywhere; min-width: 0; padding: 3px 5px; text-align: left; font-size: 13px !important; }
+.sidebarBoardEdit { color: #9ba9b5 !important; }
+.sidebarProgress { grid-column: 1 / 3; display: flex; align-items: center; gap: 7px; padding: 2px 5px; }
+.sidebarProgress progress { appearance: none; width: 100%; flex: 1; min-width: 0; height: 4px; border: 0; background: #46505c; border-radius: 3px; }
+.sidebarProgress progress::-webkit-progress-bar { background: #46505c; border-radius: 3px; }
+.sidebarProgress progress::-webkit-progress-value { background: var(--group-color); border-radius: 3px; }
+.sidebarProgress progress::-moz-progress-bar { background: var(--group-color); }
+.sidebarProgressValue { color: #a8b6c3; font-size: 11px; min-width: 29px; text-align: right; }
+.sidebarDropHint { display: none; font-size: 11px; color: #92bfe2; padding: 4px; pointer-events: none; }
+.sidebarBoardList:has(> .sidebarDropHint:first-child) .sidebarDropHint { display: block; color: #768592; }
+.sidebarBoardDragging .sidebarBoardList { min-height: 30px; border: 1px dashed #506b85; }
+.sidebarBoardDragging .sidebarDropHint { display: none; }
+.sidebarDropHover { background: #334b61 !important; outline: 2px solid #68b9ff; }
+.sidebarBoardGhost { border-top: 3px solid #68b9ff; opacity: .45; }
+.sidebarBoardChosen, .sidebarGroupGhost { background: #3d5064; }
+.boardFilterEmpty { color: #9aa9b8; padding: 20px; max-width: 350px; white-space: normal; }
+#sidebarBackdrop { display: none; }
+#sidebarEditDialog { color: #e0e5eb; background: #2d333a; border: 1px solid #586675; border-radius: 10px; width: min(380px, 85vw); padding: 22px; }
+#sidebarEditDialog::backdrop { background: #0009; }
+#sidebarEditForm label { display: flex; align-items: center; gap: 14px; margin: 16px 0; }
+#sidebarEditForm label[hidden] { display: none; }
+#sidebarEditForm input:not([type="color"]), #sidebarEditForm select { flex: 1; min-width: 0; background: #252a30; color: #eee; border: 1px solid #657482; padding: 7px; border-radius: 4px; }
+#sidebarEditHint { color: #a5b1bd; font-size: 12px; line-height: 1.6; }
+.sidebarDialogActions { display: flex; justify-content: flex-end; gap: 9px; flex-wrap: wrap; }
+.sidebarDialogActions button { background: #414d5a; color: #eee; border: 1px solid #63758a; border-radius: 4px; padding: 7px 10px; cursor: pointer; }
+#sidebarEditRemove { margin-right: auto; color: #ffb8b8; background: transparent; }
+#sidebarEditRemove[hidden] { display: none; }
+@media (max-width: 720px) {
+    body.sidebarOpen #boardWorkspace { margin-left: 0; }
+    #boardSidebar { width: min(290px, 88vw); box-shadow: 8px 0 35px #0007; }
+    body.sidebarOpen #sidebarBackdrop { display: block; position: fixed; inset: 0; z-index: 40; background: #0008; border: 0; }
+}
+/* Keep the insertion target stable when a full column is dragged into the sidebar. */
+.sidebarBoardList > .boardColumn { min-width: 0 !important; width: 100% !important; height: 0 !important; min-height: 0 !important; max-height: 0 !important; overflow: hidden; border: 0; padding: 0; margin: 0; }
+.sidebarBoardList > .boardColumn .columnTasks, .sidebarBoardList > .boardColumn .deleteColumnButton { display: none; }
+.sidebarBoardList > .boardColumn .columnHeader { padding: 0; min-height: 32px; }
+.sidebarBoardList > .boardColumn .columnName { font-size: 12px; border: 0; }
+.boardColumn.sortable-fallback { min-width: 240px !important; width: 240px !important; max-height: 70px; overflow: hidden; pointer-events: none; background: #384858; border: 1px solid #68b9ff; border-radius: 6px; }
+.boardColumn.sortable-fallback .columnTasks { display: none; }
+/* Hints must not move other groups while a drag is in progress. */
+.sidebarBoardDragging .sidebarBoardList.isCollapsed .sidebarDropHint,
+.sidebarBoardDragging .sidebarBoardList:has(> .sidebarDropHint:first-child) .sidebarDropHint { display: block; }
+.sidebarDropGroup > .sidebarGroupHeader { background: #344f68; outline: 1px solid #68b9ff; border-radius: 5px; }
+
+
+.sidebarEntryKind { display: inline-block; color: #9eaeba; font-size: 10px; margin-right: 5px; }
+
+#boardSidebar .sidebarBoard, #boardSidebar .sidebarBoardName { cursor: grab; }
+#boardSidebar .sidebarBoardChosen, #boardSidebar .sidebarBoardChosen .sidebarBoardName { cursor: grabbing; }
+#boardSidebar .sidebarBoardEdit { cursor: pointer; }
+.sidebarBoard.sortable-fallback { background: #3d4651; color: #e3ebf3; border: 1px solid #68b9ff; box-shadow: 0 5px 18px #0008; border-radius: 5px; }
+.sidebarBoard.sortable-fallback button { color: #e3ebf3; background: transparent; border: 0; }
+
+/* Group headings stay at the root; the body-level drag preview keeps its own styling. */
+.sidebarGroup.sortable-fallback { box-sizing: border-box; margin: 0; padding: 0 6px; background: #344557; color: #e3ebf3; border: 1px solid #68b9ff; border-radius: 6px; box-shadow: 0 5px 18px #0008; pointer-events: none; }
+.sidebarGroup.sortable-fallback .sidebarBoardList { display: none; }
+.sidebarGroup.sortable-fallback button { font: inherit; color: #e3ebf3; background: transparent; border: 0; }
+.sidebarGroupGhost > .sidebarGroupHeader { outline: 1px solid #68b9ff; border-radius: 5px; }
+.hierarchyDragGhost { left: 0; top: 0; will-change: transform; }
+
+/* Short visual easing for every custom drag indicator; target calculations stay immediate. */
+.hierarchyDropGuide, .memoDropIndicator { transition: top 65ms ease-out, left 65ms ease-out, width 65ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+    .hierarchyDropGuide, .memoDropIndicator { transition: none; }
+}
+
+/* Live hierarchy sorting opens a real slot, like sidebar group sorting. */
+.hierarchyLiveSlot { opacity: .28; outline: 1px dashed #68b9ff; outline-offset: -1px; background: #344f68; pointer-events: none; }
+.hierarchyDragGhost { border-radius: 5px; cursor: grabbing; }

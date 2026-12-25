@@ -619,8 +619,7 @@
             const dt = state.dragTime ? Math.min(32, now - state.dragTime) / 16.67 : 1; state.dragTime = now;
             let speed = 0;
             if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
-                if (y < rect.top + 64) speed = -18 * (1 - (y - rect.top) / 64);
-                else if (y > rect.bottom - 64) speed = 18 * (1 - (rect.bottom - y) / 64);
+                speed = DragMotion.edgeSpeed(y, rect.top, rect.bottom, 64);
             }
             const before = modal.scrollTop;
             if (speed) modal.scrollTop += speed * dt;
@@ -748,7 +747,9 @@
                 if (range.startContainer === parent && [index, index + 1].includes(range.startOffset)) return;
                 const separator = moved.nextSibling;
                 if (separator?.nodeType === Node.TEXT_NODE && separator.data === "\n") separator.remove();
+                const before = DragMotion.capture(editor, '.memoImage', null);
                 range.insertNode(moved); normalizeDom(state); selectImage(state, moved); changed(state);
+                DragMotion.settle(editor, '.memoImage', null, before);
             } else { insertFiles(state, files, range); }
         };
     }
