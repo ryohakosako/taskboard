@@ -659,17 +659,19 @@ h1 {
 /* Board classification is independent of the original horizontal board layout. */
 #boardWorkspace { min-width: 0; }
 body.sidebarOpen #boardWorkspace { margin-left: 270px; }
-.boardToolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; color: #bdc7d1; }
+.boardToolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: #bdc7d1; }
 #toggleBoardSidebar { border: 1px solid #535d68; border-radius: 5px; background: #30353b; color: #ddd; cursor: pointer; padding: 4px 9px; font-size: 18px; }
-#boardSidebar { position: fixed; inset: 0 auto 0 0; z-index: 50; width: 270px; box-sizing: border-box; padding: 18px 12px; overflow-y: auto; background: #292d32; border-right: 1px solid #484f58; }
+#boardSidebar { position: fixed; inset: 0 auto 0 0; z-index: 50; width: 270px; box-sizing: border-box; padding: 10px 12px; overflow-y: auto; background: #292d32; border-right: 1px solid #484f58; }
 #boardSidebar[hidden], #sidebarBackdrop[hidden] { display: none; }
-.sidebarTitle { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 15px; }
+.sidebarTitle { display: flex; align-items: center; justify-content: space-between; padding: 0; min-height: 30px; }
 #boardSidebar button { font: inherit; color: #d9e0e7; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
 #boardSidebar button:hover { background: #3d4651; }
 #closeBoardSidebar { font-size: 22px !important; }
-#sidebarAllBoards, #sidebarAddGroup { display: block; width: 100%; padding: 9px; text-align: left; }
+#sidebarAllBoards { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 6px; }
+#sidebarAddGroup { display: block; width: 100%; padding: 9px; text-align: left; }
 #sidebarAllBoards[aria-pressed="true"], #boardSidebar button[aria-pressed="true"] { background: #3d5064; color: #e6f3ff; }
-.sidebarGroup { margin: 12px 0; }
+.sidebarGroup { margin: 8px 0; }
+.sidebarGroup:first-child { margin-top: 4px; }
 .sidebarGroupHeader { display: flex; align-items: center; gap: 3px; min-height: 32px; }
 .sidebarGroupHeader, #boardSidebar .sidebarGroupName { cursor: grab; }
 #boardSidebar .sidebarGroupCollapse, #boardSidebar .sidebarGroupEdit { cursor: pointer; }

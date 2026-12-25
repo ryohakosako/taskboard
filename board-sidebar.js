@@ -174,7 +174,6 @@ const BoardSidebar = (() => {
     function render(data){
         init();sortables.forEach(s=>s.destroy());sortables=[];layout(data);
         const filter=data.sidebar.filter;document.getElementById('sidebarAllBoards').setAttribute('aria-pressed',String(filter.kind==='all'));
-        document.getElementById('boardFilterLabel').textContent='すべてのボード';
         const root=document.getElementById('sidebarGroups');
         root.innerHTML=data.boardGroups.map(g=>'<section class="sidebarGroup" data-group-id="'+esc(g.id)+'" style="--group-color:'+g.color+'">'+
             '<header class="sidebarGroupHeader"><button class="sidebarGroupCollapse" type="button" aria-label="'+esc(g.name)+(g.collapsed?'を展開':'を折りたたむ')+'" aria-expanded="'+!g.collapsed+'">'+(g.collapsed?'▸':'▾')+'</button>'+ 

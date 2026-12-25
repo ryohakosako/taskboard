@@ -10,14 +10,13 @@
 
 <body>
     <aside id="boardSidebar" aria-label="ボードのグループ管理">
-        <header class="sidebarTitle"><strong>ピックアップ</strong><button id="closeBoardSidebar" type="button" aria-label="サイドバーを閉じる">×</button></header>
-        <button id="sidebarAllBoards" type="button">すべてのボード</button>
+        <header class="sidebarTitle"><button id="sidebarAllBoards" type="button" aria-label="すべてのボードを表示" title="すべてのボードを表示"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button><button id="closeBoardSidebar" type="button" aria-label="サイドバーを閉じる" title="サイドバーを閉じる">×</button></header>
         <div id="sidebarGroups"></div>
         <button id="sidebarAddGroup" type="button">＋ グループを追加</button>
     </aside>
     <button id="sidebarBackdrop" type="button" aria-label="サイドバーを閉じる" hidden></button>
     <main id="boardWorkspace">
-        <div class="boardToolbar"><button id="toggleBoardSidebar" type="button" aria-label="サイドバーを開閉" aria-controls="boardSidebar" aria-expanded="true">☰</button><span id="boardFilterLabel">すべてのボード</span></div>
+        <div class="boardToolbar"><button id="toggleBoardSidebar" type="button" aria-label="サイドバーを開閉" aria-controls="boardSidebar" aria-expanded="true">☰</button></div>
     <div id="input">
         <select id="targetColumn" aria-label="タスクの追加先の列"></select>
         <input id="taskName" placeholder="タスク名">
