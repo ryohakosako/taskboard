@@ -667,9 +667,8 @@ body.sidebarOpen #boardWorkspace { margin-left: 270px; }
 #boardSidebar button { font: inherit; color: #d9e0e7; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
 #boardSidebar button:hover { background: #3d4651; }
 #closeBoardSidebar { font-size: 22px !important; }
-#sidebarAllBoards { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 6px; }
 #sidebarAddGroup { display: block; width: 100%; padding: 9px; text-align: left; }
-#sidebarAllBoards[aria-pressed="true"], #boardSidebar button[aria-pressed="true"] { background: #3d5064; color: #e6f3ff; }
+#boardSidebar button[aria-pressed="true"] { background: #3d5064; color: #e6f3ff; }
 .sidebarGroup { margin: 8px 0; }
 .sidebarGroup:first-child { margin-top: 4px; }
 .sidebarGroupHeader { display: flex; align-items: center; gap: 3px; min-height: 32px; }
@@ -752,3 +751,25 @@ body.sidebarOpen #boardWorkspace { margin-left: 270px; }
 /* Live hierarchy sorting opens a real slot, like sidebar group sorting. */
 .hierarchyLiveSlot { opacity: .28; outline: 1px dashed #68b9ff; outline-offset: -1px; background: #344f68; pointer-events: none; }
 .hierarchyDragGhost { border-radius: 5px; cursor: grabbing; }
+
+/* Display-only truncation: editing inputs and stored text retain the complete text. */
+.task { min-width: 0; }
+.taskTitle, .taskCheckText, #boardSidebar .sidebarBoardName, .sidebarGroupLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.taskCheckItem { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.taskCheckMark { flex: 0 0 auto; }
+.taskCheckText { display: block; flex: 1 1 auto; }
+.sidebarGroupLabel { display: block; flex: 1; }
+#boardSidebar .sidebarBoardName { display: block; width: 100%; text-align: left; }
+.sidebarGroupName { white-space: nowrap; overflow: hidden; }
+.sidebarTitle { justify-content: flex-end; min-height: 24px; }
+.sidebarTitle #closeBoardSidebar { height: 24px; line-height: 20px; padding: 0 4px; }
+
+/* Full checklist text stays readable in the modal. */
+#sortableChecklist .checkText { min-width: 0; white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
+
+/* Keep long preview text from expanding a whole board beyond its layout width. */
+.boardColumn { width: 520px; }
+.taskChecks { flex: 1 1 0; width: 0; }
+.taskCheckItem { flex: 1 1 0; width: 0; }
+.taskCheckText { flex: 1 1 0; width: 0; }
+@media (max-width: 640px) { .boardColumn { width: 85vw; } }

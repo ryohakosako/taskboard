@@ -351,7 +351,7 @@
         return payload.blocks.map(block => {
             if (block.type === 'text' && typeof block.text === 'string') return {type: 'text', text: block.text};
             if (block.type === 'image' && typeof block.id === 'string') return {
-                type: 'image', id: block.id, width: Math.min(100, Math.max(10, Number(block.width) || 100)), alt: String(block.alt || '画像')
+                type: 'image', id: block.id, width: Math.min(100, Math.max(0.01, Number(block.width) || 100)), alt: String(block.alt || '画像')
             };
             throw new Error('コピーしたメモの形式が正しくありません。');
         });
@@ -396,7 +396,7 @@
                 const dx = (event.clientX-resizing.x)*(corner.endsWith('e')?1:-1)/resizing.width;
                 const dy = (event.clientY-resizing.y)*(corner.startsWith('s')?1:-1)/resizing.height;
                 const ratio = 1 + (Math.abs(dx)>Math.abs(dy)?dx:dy);
-                resizing.value = Math.round(Math.min(100, Math.max(10, resizing.percent*ratio))*10)/10;
+                resizing.value = Math.max(0.01, Math.round(Math.min(100, Math.max(0.01, resizing.percent*ratio))*100)/100);
                 if (!state.resizeRaf) state.resizeRaf = requestAnimationFrame(() => { state.resizeRaf = null; if (resizing) apply(resizing.value); });
             });
             handle.addEventListener('pointerup', event => {
@@ -413,7 +413,7 @@
             handle.addEventListener('keydown', event => {
                 if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return;
                 event.preventDefault(); event.stopPropagation();
-                apply(Math.max(10,Math.min(100,Number(wrap.dataset.width)+(['ArrowRight','ArrowUp'].includes(event.key)?5:-5)))); changed(state);
+                apply(Math.max(0.01,Math.min(100,Number(wrap.dataset.width)+(['ArrowRight','ArrowUp'].includes(event.key)?5:-5)))); changed(state);
             });
             frame.append(handle);
         }
@@ -485,7 +485,7 @@
                 if (smaller) blob = smaller;
                 canvas.width = canvas.height = 0;
             }
-            return {id: crypto.randomUUID(), blob, alt: file.name || '貼り付け画像'};
+            return {id: crypto.randomUUID(), blob, displayWidth: Math.min(300, img.naturalWidth * (blob === file ? 1 : scale)), alt: file.name || '貼り付け画像'};
         } finally { URL.revokeObjectURL(url); img.src = ''; }
     }
     async function insertFiles(state, files, dropRange = null) {
@@ -509,7 +509,9 @@
             if (!state.root.isConnected || !state.options.isCurrent()) return;
             await putMany(images);
             if (!state.root.isConnected || !state.options.isCurrent()) return;
-            insertBlocks(state, images.map(image => ({type: 'image', id: image.id, width: 100, alt: image.alt})), range);
+            const style = getComputedStyle(state.editor);
+            const available = Math.max(1, state.editor.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+            insertBlocks(state, images.map(image => ({type: 'image', id: image.id, width: Math.max(0.01, Math.min(100, image.displayWidth / available * 100)), alt: image.alt})), range);
         } catch (error) { message(state, errorMessage(error)); }
         finally {
             state.busy = false; state.add.disabled = false;
@@ -792,7 +794,7 @@
             if (!Array.isArray(task.memoBlocks)) throw new Error('メモの形式が正しくありません。');
             task.memoBlocks = task.memoBlocks.map(block => {
                 if (block.type === 'text' && typeof block.text === 'string') return {type: 'text', text: block.text};
-                if (block.type === 'image' && mapping.has(block.id)) return {type: 'image', id: mapping.get(block.id), width: Math.min(100, Math.max(10, Number(block.width) || 100)), alt: String(block.alt || '画像')};
+                if (block.type === 'image' && mapping.has(block.id)) return {type: 'image', id: mapping.get(block.id), width: Math.min(100, Math.max(0.01, Number(block.width) || 100)), alt: String(block.alt || '画像')};
                 throw new Error('画像を含む完全なJSONバックアップが必要です。');
             });
             task.description = task.memoBlocks.filter(block => block.type === 'text').map(block => block.text).join('');

@@ -120,7 +120,6 @@ const BoardSidebar = (() => {
         document.getElementById('toggleBoardSidebar').addEventListener('click',toggle);
         document.getElementById('closeBoardSidebar').addEventListener('click',toggle);
         document.getElementById('sidebarBackdrop').addEventListener('click',toggle);
-        document.getElementById('sidebarAllBoards').addEventListener('click',()=>choose('all'));
         document.getElementById('sidebarAddGroup').addEventListener('click',()=>edit('group'));
         const dialog=document.getElementById('sidebarEditDialog');
         document.getElementById('sidebarEditCancel').addEventListener('click',()=>dialog.close());
@@ -173,11 +172,11 @@ const BoardSidebar = (() => {
     function openTask(id){const item=task(tasks,id);if(!item||MemoImages.isBusy())return;selectedTaskId=item.id;editingChecklistId=null;newChecklistParentId=undefined;showChecklistInput=false;renderTree();}
     function render(data){
         init();sortables.forEach(s=>s.destroy());sortables=[];layout(data);
-        const filter=data.sidebar.filter;document.getElementById('sidebarAllBoards').setAttribute('aria-pressed',String(filter.kind==='all'));
+        const filter=data.sidebar.filter;
         const root=document.getElementById('sidebarGroups');
         root.innerHTML=data.boardGroups.map(g=>'<section class="sidebarGroup" data-group-id="'+esc(g.id)+'" style="--group-color:'+g.color+'">'+
             '<header class="sidebarGroupHeader"><button class="sidebarGroupCollapse" type="button" aria-label="'+esc(g.name)+(g.collapsed?'を展開':'を折りたたむ')+'" aria-expanded="'+!g.collapsed+'">'+(g.collapsed?'▸':'▾')+'</button>'+ 
-            '<button class="sidebarGroupName" type="button" aria-pressed="'+(filter.kind==='group'&&filter.id===g.id)+'"><i aria-hidden="true"></i>'+esc(g.name)+'</button><span class="sidebarGroupCount" aria-label="登録項目数">'+(g.boardIds.length+g.taskIds.length)+'</span><button class="sidebarGroupEdit" type="button" aria-label="'+esc(g.name)+'の設定">⋯</button></header>'+ 
+            '<button class="sidebarGroupName" type="button" aria-pressed="'+(filter.kind==='group'&&filter.id===g.id)+'"><i aria-hidden="true"></i><span class="sidebarGroupLabel">'+esc(g.name)+'</span></button><span class="sidebarGroupCount" aria-label="登録項目数">'+(g.boardIds.length+g.taskIds.length)+'</span><button class="sidebarGroupEdit" type="button" aria-label="'+esc(g.name)+'の設定">⋯</button></header>'+
             '<div class="sidebarBoardList'+(g.collapsed?' isCollapsed':'')+'" data-group-id="'+esc(g.id)+'">'+entries(data,g).map(e=>{const c=e.source,id=e.id,kind=e.kind;return '<div class="sidebarBoard'+(kind==='task'?' sidebarTask':'')+'" data-item-kind="'+kind+'" data-item-id="'+esc(id)+'" '+(kind==='task'?'data-task-id':'data-board-id')+'="'+esc(id)+'"'+(g.collapsed?' hidden':'')+'><button class="sidebarBoardName" type="button" aria-label="'+esc(c.name)+(kind==='task'?'を開く':'を表示')+'">'+(kind==='board'?'<small class="sidebarEntryKind">ボード</small>':'')+esc(c.name)+'</button><button class="sidebarBoardEdit" type="button" aria-label="'+esc(c.name)+'の設定">⋯</button><div class="sidebarProgress"><progress max="100" value="0"></progress><span class="sidebarProgressValue">0%</span></div></div>';}).join('')+
             '<span class="sidebarDropHint">ここにタスクを登録</span></div></section>').join('');
         root.querySelectorAll('.sidebarGroup').forEach(section=>{
