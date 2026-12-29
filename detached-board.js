@@ -11,9 +11,11 @@ window.DetachedBoard=(()=>{
   const seen=new Set();w.version=1;
   w.refs=(Array.isArray(w.refs)?w.refs:[]).filter(r=>r&&['task','board'].includes(r.kind)&&source(data,r)).map(r=>({...r,id:r.kind+':'+r.sourceId})).filter(r=>!seen.has(r.id)&&seen.add(r.id));
   CompactTasks.normalize(w);
-  const available=new Map();for(const ref of w.refs)for(const task of workspaceRows(data,ref))available.set(String(task.id),task.id);
-  const ordered=new Set();w.taskOrder=(Array.isArray(w.taskOrder)?w.taskOrder:[]).filter(entry=>entry&&available.has(String(entry.id))&&!ordered.has(String(entry.id))&&ordered.add(String(entry.id))).map(entry=>({id:available.get(String(entry.id)),hidden:entry.hidden===true}));
-  for(const [id,value]of available)if(!ordered.has(id))w.taskOrder.push({id:value,hidden:false});
+  // Membership is a saved selection, not a live query of the source hierarchy.
+  // Seed very old backups once; preserve every existing selected ID thereafter.
+  const available=new Map(data.children.map(task=>[String(task.id),task.id]));
+  const previous=Array.isArray(w.taskOrder)?w.taskOrder:w.refs.flatMap(ref=>workspaceRows(data,ref).map(task=>({id:task.id,hidden:false})));
+  const ordered=new Set();w.taskOrder=previous.filter(entry=>entry&&available.has(String(entry.id))&&!ordered.has(String(entry.id))&&ordered.add(String(entry.id))).map(entry=>({id:available.get(String(entry.id)),hidden:entry.hidden===true}));
   const ids=new Set();w.quickTasks=(Array.isArray(w.quickTasks)?w.quickTasks:[]).filter(q=>q&&q.id!=null&&!ids.has(String(q.id))&&ids.add(String(q.id))).map(q=>({...q,text:String(q.text??''),done:!!q.done}));
   // Namespaced IDs keep task and quick-task identities separate, including old numeric IDs.
   const items=new Map([...w.taskOrder.map(entry=>({id:'task:'+entry.id,kind:'task',sourceId:entry.id})),...w.quickTasks.map(entry=>({id:'quick:'+entry.id,kind:'quick',sourceId:entry.id}))].map(entry=>[entry.id,entry]));
@@ -88,17 +90,25 @@ window.DetachedBoard=(()=>{
   dialog.append(title,select,error,cancel,go);dialog.oncancel=e=>{if(cancel.disabled)e.preventDefault();};dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();select.focus();
  }
  function closeMenu(){menu?.remove();menu=null;}
+ function registerSelection(k,i){
+  const ref={id:k+':'+i,kind:k,sourceId:i};if(!source(tasks,ref))return false;
+  const before=JSON.stringify(tasks.workspace);normalize(tasks);
+  if(!tasks.workspace.refs.some(entry=>entry.id===ref.id))tasks.workspace.refs.push(ref);
+  const selected=k==='task'?[source(tasks,ref)]:workspaceRows(tasks,ref);
+  for(const task of selected){const current=tasks.workspace.taskOrder.find(entry=>String(entry.id)===String(task.id));if(current)current.hidden=false;else tasks.workspace.taskOrder.push({id:task.id,hidden:false});}
+  normalize(tasks);return before!==JSON.stringify(tasks.workspace);
+ }
  function showMenu(event,items){event.preventDefault();closeMenu();menu=document.createElement('div');menu.className='boardContextMenu';menu.setAttribute('role','menu');for(const [text,action]of items){const button=document.createElement('button');button.textContent=text;button.setAttribute('role','menuitem');button.onclick=()=>{closeMenu();action();};menu.append(button);}document.body.append(menu);menu.style.left=Math.max(0,Math.min(event.clientX,innerWidth-menu.offsetWidth-6))+'px';menu.style.top=Math.max(0,Math.min(event.clientY,innerHeight-menu.offsetHeight-6))+'px';menu.firstChild.focus();}
  async function open(k,i){
   if(!navigator.locks||location.protocol==='file:'){alert('Chromeでローカル版（http://127.0.0.1）を開いて利用してください。');return;}
-  const ref={id:k+':'+i,kind:k,sourceId:i};if(!source(tasks,ref))return;const before=JSON.stringify(tasks.workspace);if(!tasks.workspace.refs.some(r=>r.id===ref.id))tasks.workspace.refs.push(ref);normalize(tasks);const ids=new Set(workspaceRows(tasks,ref).map(task=>String(task.id)));for(const entry of tasks.workspace.taskOrder)if(ids.has(String(entry.id)))entry.hidden=false;if(before!==JSON.stringify(tasks.workspace))saveData();
+  if(!source(tasks,{kind:k,sourceId:i}))return;if(registerSelection(k,i))saveData();
   if(active){renderTree();window.focus();return;}
   if(child&&!child.closed){child.focus();channel?.postMessage('focus');return;}
   await navigator.locks.request('taskboard-workspace-window',{ifAvailable:true},lock=>{if(!lock){channel?.postMessage('focus');return;}let g={};try{g=JSON.parse(localStorage.getItem('taskboard.window.workspace'))||{};}catch{}const url=new URL(location.href);url.search='?detached=workspace';child=window.open(url.href,'taskboard-workspace','popup=yes,width='+Math.max(340,g.width||480)+',height='+Math.max(300,g.height||620)+',left='+(g.left??screenX+40)+',top='+(g.top??screenY+40));if(!child)alert('ポップアップがブロックされました。このサイトのポップアップを許可してください。');else try{child.opener=null;child.focus();}catch{}});
  }
  function initialize(){
   if(!active)return;
-  if(['task','board'].includes(legacyKind)&&legacyId){const ref={id:legacyKind+':'+legacyId,kind:legacyKind,sourceId:legacyId};if(source(tasks,ref)&&!tasks.workspace.refs.some(r=>r.id===ref.id)){tasks.workspace.refs.push(ref);saveData();renderTree();}history.replaceState(null,'',location.pathname+'?detached=workspace');}
+  if(['task','board'].includes(legacyKind)&&legacyId){if(registerSelection(legacyKind,legacyId)){saveData();renderTree();}history.replaceState(null,'',location.pathname+'?detached=workspace');}
   if(top!==self)return;
   navigator.locks?.request('taskboard-workspace-window',{ifAvailable:true},lock=>{if(!lock){channel?.postMessage('focus');window.close();return;}return new Promise(resolve=>{releaseLease=resolve;});});
   let last='';const remember=()=>{const value=JSON.stringify({width:innerWidth,height:innerHeight,left:screenX,top:screenY});if(last!==value){try{localStorage.setItem('taskboard.window.workspace',value);last=value;}catch{}}};addEventListener('resize',remember);addEventListener('pagehide',()=>{remember();releaseLease?.();});setInterval(()=>{if(document.visibilityState==='visible')remember();},1500);
