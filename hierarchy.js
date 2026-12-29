@@ -121,7 +121,7 @@ function hierarchyToggle(items,item) {
 }
 function hierarchyFocus(kind,id,editing=false,offset=null) {
     const selector=kind==='task'?'.task[data-id="'+id+'"]':'.checkItem[data-id="'+id+'"]';
-    const row=document.querySelector(selector);const input=editing?row?.querySelector('textarea'):null;
+    const row=(kind==='task'&&window.DetachedBoard?DetachedBoard.findRow(kind,id):null)||document.querySelector(selector);const input=editing?row?.querySelector('textarea'):null;
     const target=input||row;target?.focus({preventScroll:true});
     if(input&&offset!=null)input.setSelectionRange(Math.min(offset,input.value.length),Math.min(offset,input.value.length));
 }
@@ -136,6 +136,7 @@ function bindHierarchyRows(container,items,kind) {
                 event.preventDefault();event.stopPropagation();pendingHierarchyEdit=null;restoreHistory(undoHistory,redoHistory);return;
             }
             if(event.key!=='Tab'||event.defaultPrevented||event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey||event.target.closest('button,a,input,[contenteditable]'))return;
+            if(kind==='task'&&window.DetachedBoard&&!DetachedBoard.canIndent(items,item,event.shiftKey,row))return;
             event.preventDefault();event.stopPropagation();
             const input=row.querySelector('textarea'),offset=input?.selectionStart;
             if(input)item.text=input.value.trim();
@@ -154,11 +155,13 @@ function bindHierarchyDrag(container,items,kind) {
         if(event.button!==0||event.isPrimary===false||event.shiftKey||MemoImages.isBusy()||document.querySelector('dialog[open]')||event.target.closest('button,a,input,textarea,.checkMark,.taskCheckMark,[contenteditable]'))return;
         const row=event.target.closest(kind==='task'?'.task':'.checkItem[data-id]');if(!row)return;
         const item=Hierarchy.find(items,row.dataset.id);if(!item)return;
+        if(kind==='task'&&window.DetachedBoard&&!DetachedBoard.canDrag(item,row))return;
         const branch=Hierarchy.descendants(items,item.id),startX=event.clientX,startY=event.clientY,originalDepth=Hierarchy.depth(items,item);
         const originLeft=(kind==='task'?row.closest('.columnTasks'):container).getBoundingClientRect().left;
         let active=false,guide=null,ghost=null,projection=null,point=null,raf=null,lastFrame=null,originalRows=[],liveTarget=null,grabX=0,grabY=0;
         const rowSelector=kind==='task'?'.task[data-id]':'.checkItem[data-id]';
-        const sourceRows=()=>[...container.querySelectorAll(rowSelector)].filter(r=>branch.has(String(r.dataset.id)));
+        const origin=row.closest('.workspacePanel')||container;
+        const sourceRows=()=>originalRows.length?originalRows.map(s=>s.node):[...origin.querySelectorAll(rowSelector)].filter(r=>branch.has(String(r.dataset.id)));
         // Only the DOM previews a new order. Cancel always restores the original nodes.
         function restorePreview(animate=false){
             if(!liveTarget)return;
@@ -175,7 +178,8 @@ function bindHierarchyDrag(container,items,kind) {
             const before=DragMotion.capture(container,rowSelector,'id');
             for(const saved of originalRows){
                 zone.insertBefore(saved.node,next);
-                saved.node.style.setProperty('--depth',Math.max(0,Hierarchy.depth(items,Hierarchy.find(items,saved.node.dataset.id))-originalDepth+depth));
+                const level=Math.max(0,Hierarchy.depth(items,Hierarchy.find(items,saved.node.dataset.id))-originalDepth+depth);
+                saved.node.style.setProperty('--depth',kind==='task'&&window.DetachedBoard?DetachedBoard.visualDepth(tasks,level,zone):level);
             }
             liveTarget={zone,next,depth};
             DragMotion.settle(container,rowSelector,'id',before);
@@ -196,6 +200,7 @@ function bindHierarchyDrag(container,items,kind) {
             const zones=kind==='task'?[...container.querySelectorAll('.columnTasks')]:[container];
             const zone=zones.find(z=>{const r=z.getBoundingClientRect();return point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom;});
             projection=null;if(!zone){restorePreview(true);guide.hidden=true;return;}
+            if(zone.closest('.workspacePanel')!==row.closest('.workspacePanel')&&[...zone.querySelectorAll(rowSelector)].some(r=>branch.has(String(r.dataset.id)))){restorePreview(true);guide.hidden=true;return;}
             const columnId=kind==='task'?zone.dataset.columnId:undefined;
             const remaining=items.filter(i=>!branch.has(String(i.id))&&(kind!=='task'||i.columnId===columnId));
             const candidates=[...zone.querySelectorAll(kind==='task'?'.task':'.checkItem[data-id]')].filter(r=>!branch.has(String(r.dataset.id)));
@@ -209,11 +214,13 @@ function bindHierarchyDrag(container,items,kind) {
             const depth=Math.max(min,Math.min(max,originalDepth+Math.round(horizontal/24)));
             let parent=null;if(depth){for(let n=index-1;n>=0;n--)if(Hierarchy.depth(remaining,remaining[n])===depth-1){parent=remaining[n];break;}}
             if(depth&&!parent){restorePreview(true);guide.hidden=true;return;}
+            if(kind==='task'&&window.DetachedBoard&&!DetachedBoard.allowed({parentId:parent?.id??null,beforeId,columnId,depth},tasks,zone)){restorePreview(true);guide.hidden=true;return;}
             preview(zone,next,depth);
             const rect=zone.getBoundingClientRect(),last=candidates.at(-1);
             const y=sourceRows().length?layoutRect(sourceRows()[0]).top-2:next?layoutRect(next).top-2:last?layoutRect(last).bottom+2:rect.top+12;
             projection={parentId:parent?.id??null,beforeId,columnId,depth};
-            guide.hidden=false;guide.textContent='階層 '+(depth+1);Object.assign(guide.style,{left:(rect.left+8+depth*24)+'px',top:y+'px',width:Math.max(30,rect.width-16-depth*24)+'px'});
+            const visualDepth=kind==='task'&&window.DetachedBoard?DetachedBoard.visualDepth(tasks,depth,zone):depth;
+            guide.hidden=false;guide.textContent='階層 '+(visualDepth+1);Object.assign(guide.style,{left:(rect.left+8+visualDepth*24)+'px',top:y+'px',width:Math.max(30,rect.width-16-visualDepth*24)+'px'});
         }
         function tick(now){
             raf=null;if(!active)return;

@@ -18,34 +18,55 @@ const undoHistory = [];
 const redoHistory = [];
 let savedSnapshot = null;
 
-function saveData() {
-    normalizeColumns(tasks);
-    const snapshot = JSON.stringify(tasks);
-    localStorage.setItem("creativeTasks", snapshot);
-    if (savedSnapshot !== null && snapshot !== savedSnapshot) {
-        undoHistory.push(savedSnapshot);
-        redoHistory.length = 0;
-    }
-    savedSnapshot = snapshot;
-    BoardSidebar.refreshProgress(tasks,getProgress);
+const modalStatePrefix=DetachedBoard.active?'detached:'+DetachedBoard.kind+':'+DetachedBoard.id+':':'';
+if(!DetachedBoard.active&&!sessionStorage.getItem('taskboard.uiMigrated')){
+    for(const key of ['modalOpen','selectedTaskId'])if(sessionStorage.getItem(key)===null&&localStorage.getItem(key)!==null)sessionStorage.setItem(key,localStorage.getItem(key));
+    sessionStorage.setItem('taskboard.uiMigrated','1');
 }
-
-function restoreHistory(from, to) {
-    if (MemoImages.isBusy() || !from.length) return;
-    to.push(savedSnapshot);
-    tasks = JSON.parse(from.pop());
-    savedSnapshot = JSON.stringify(tasks);
-    localStorage.setItem("creativeTasks", savedSnapshot);
+let pendingSharedData=null,sharedRepaintTimer=null;
+function textEditing(target){return Boolean(target?.closest("input:not([type='checkbox']):not([type='radio']),textarea,select,[contenteditable='true']"))&&!((target.id==='quickTaskAdd'||target.classList.contains('compactAddInput'))&&!target.value);}
+function sharedBusy(){
+    return MemoImages.isBusy()||CompactTasks.isBusy()||Boolean(hierarchyDragCleanup)||Boolean(document.querySelector('dialog[open]'))||textEditing(document.activeElement);
+}
+function receiveSharedData(data){
+    pendingSharedData=data;clearTimeout(sharedRepaintTimer);
+    const paint=()=>{
+        if(!pendingSharedData)return;
+        if(sharedBusy()||SharedStore.hasPending()){
+            if(!hierarchyDragCleanup){BoardSidebar.refreshProgress(pendingSharedData,getProgress);DetachedBoard.refreshProgressOnly(pendingSharedData);}
+            sharedRepaintTimer=setTimeout(paint,200);return;
+        }
+        const latest=pendingSharedData;pendingSharedData=null;normalizeColumns(latest);
+        if(JSON.stringify(latest)===savedSnapshot)return;
+        tasks=latest;savedSnapshot=JSON.stringify(tasks);recalculateIds();renderTree();
+    };
+    sharedRepaintTimer=setTimeout(paint,0);
+}
+function saveData() {
+    CompactTasks.flushEdits();
     normalizeColumns(tasks);
-    recalculateIds();
-    editingChecklistId = null;
-    showChecklistInput = false;
-    renderTree();
+    const snapshot=JSON.stringify(tasks),before=JSON.parse(savedSnapshot||snapshot);
+    const patches=SharedStore.diff(before,tasks);
+    if(patches.length){
+        const operationId=SharedStore.submit(patches);
+        undoHistory.push({id:operationId,forward:patches,inverse:SharedStore.diff(tasks,before)});redoHistory.length=0;
+    }
+    savedSnapshot=snapshot;
+    BoardSidebar.refreshProgress(tasks,getProgress);DetachedBoard.refresh(tasks);
+}
+function restoreHistory(from,to){
+    if(MemoImages.isBusy()||!from.length)return;
+    const entry=from.pop(),patches=from===undoHistory?entry.inverse:entry.forward;
+    const restored=SharedStore.apply(tasks,patches);
+    try{SharedStore.submit(patches);}catch(error){from.push(entry);throw error;}
+    if(restored.conflicts.length){from.push(entry);return;}
+    to.push(entry);tasks=restored.data;normalizeColumns(tasks);savedSnapshot=JSON.stringify(tasks);recalculateIds();
+    editingChecklistId=null;showChecklistInput=false;renderTree();
 }
 
 document.addEventListener("keydown", (event) => {
     if (!event.ctrlKey || event.altKey || event.isComposing ||
-        event.target.closest("input:not([type='checkbox']):not([type='radio']), textarea, select, [contenteditable]:not([contenteditable='false'])") ||
+        textEditing(event.target) ||
         document.querySelector("dialog[open]")) return;
     const key = event.key.toLowerCase();
     if (key !== "z" && key !== "y") return;
@@ -90,6 +111,7 @@ document.getElementById('keepChildrenButton').addEventListener('click', () => {
 // データ処理
 
 function getProgress(task) {
+    if(task.fromQuickTask&&task.done)return 100;
     if (!task.checklist || task.checklist.length === 0) {
         return 0;
     }
@@ -127,10 +149,10 @@ function getNextChecklist(task, count = 2) {
     return task.checklist.filter((item) => !item.done).slice(0, count);
 }
 
-function createTaskList(columnId) {
+function createTaskList(columnId,ref=null) {
     let html = "";
 
-    for (const task of Hierarchy.rows(tasks.children).filter(task => task.columnId === columnId)) {
+    for (const task of DetachedBoard.rows(tasks,ref).filter(task => task.columnId === columnId)) {
         const progress = getProgress(task);
 
         const selectedClass = task.id === selectedTaskId ? "selected" : "";
@@ -160,8 +182,8 @@ function createTaskList(columnId) {
         html += `
         <div
             class="task ${selectedClass}" tabindex="0"
-            data-id="${task.id}" aria-level="${Hierarchy.depth(tasks.children,task)+1}"
-            style="--progress: ${progress}%; --depth: ${Hierarchy.depth(tasks.children,task)}">
+            data-id="${task.id}" aria-level="${DetachedBoard.depth(tasks,task,ref)+1}"
+            style="--progress: ${progress}%; --depth: ${DetachedBoard.depth(tasks,task,ref)}">
             ${hierarchyToggle(tasks.children,task)}
 
             <span class="taskTitle">
@@ -184,6 +206,9 @@ function createTaskList(columnId) {
 }
 
 function renderTaskDetail(selectedTask) {
+    let completed=document.getElementById('promotedCompletion');
+    if(!completed){completed=document.createElement('label');completed.id='promotedCompletion';completed.innerHTML='<input type="checkbox"> 完了';document.getElementById('closeModalButton').before(completed);completed.querySelector('input').onchange=e=>{const task=findTask(tasks,selectedTaskId);if(task?.fromQuickTask){task.done=e.target.checked;saveData();renderTree();}};}
+    completed.hidden=!selectedTask.fromQuickTask;completed.querySelector('input').checked=!!selectedTask.done;
     const progress = getProgress(selectedTask);
 
     const totalCount = selectedTask.checklist.length;
@@ -308,7 +333,7 @@ function bindChecklistPaste(input, selectedTask, itemId = null) {
         lines.forEach((line,i)=>{
             const depth=Math.min(line.depth-minimum,i?stack.length:0);
             const parentId=depth?stack[depth-1].id:baseParent;
-            const item=original&&i===0?{...original,text:line.text,parentId}:{id:nextChecklistId++,text:line.text,done:false,parentId};
+            const item=original&&i===0?{...original,text:line.text,parentId}:{id:SharedStore.newId(),text:line.text,done:false,parentId};
             if(depth)stack[depth-1].collapsed=false;
             stack.length=depth;stack.push(item);added.push(item);
         });
@@ -601,7 +626,7 @@ function bindChecklistAddEvents(selectedTask) {
         saved = true;
 
         selectedTask.checklist.push({
-            id: nextChecklistId++,
+            id: SharedStore.newId(),
             text: text,
             done: false,
             parentId: newChecklistParentId === undefined ? selectedTask.checklist.at(-1)?.parentId ?? null : newChecklistParentId
@@ -916,9 +941,9 @@ function initializeModal() {
 function openTaskModal() {
     document.getElementById("taskModal").classList.remove("hidden");
 
-    localStorage.setItem("modalOpen", "true");
+    sessionStorage.setItem(modalStatePrefix+"modalOpen", "true");
 
-    localStorage.setItem("selectedTaskId", selectedTaskId);
+    sessionStorage.setItem(modalStatePrefix+"selectedTaskId", selectedTaskId);
 }
 
 function closeTaskModal() {
@@ -930,8 +955,8 @@ function closeTaskModal() {
 
     selectedTaskId = null;
 
-    localStorage.removeItem("modalOpen");
-    localStorage.removeItem("selectedTaskId");
+    sessionStorage.removeItem(modalStatePrefix+"modalOpen");
+    sessionStorage.removeItem(modalStatePrefix+"selectedTaskId");
 }
 
 function deleteSelectedTask(keepChildren = false) {
@@ -951,6 +976,7 @@ function deleteSelectedTask(keepChildren = false) {
 
 function renderTree() {
     if (MemoImages.isBusy()) return;
+    const compactState=CompactTasks.capture();
     hierarchyDragCleanup?.();
 
     const modalContent = document.querySelector('.modalContent');
@@ -995,6 +1021,7 @@ function renderTree() {
 
         closeTaskModal();
     }
+    CompactTasks.restore(compactState);
 }
 
 function normalizeColumns(data) {
@@ -1014,6 +1041,7 @@ function normalizeColumns(data) {
     }
     if (!ids.has(activeColumnId)) activeColumnId = data.columns[0].id;
     BoardSidebar.normalize(data);
+    DetachedBoard.normalize(data);
 }
 
 function escapeHtml(value) {
@@ -1026,7 +1054,9 @@ function renderColumns() {
     boardSortables.forEach(sortable => sortable.destroy());
     boardSortables = [];
     const tree = document.getElementById("tree");
-    const visibleColumns=BoardSidebar.visible(tasks);
+    if(DetachedBoard.active){DetachedBoard.renderWorkspace(tasks);return;}
+    const visibleColumns=DetachedBoard.active?DetachedBoard.columns(tasks):BoardSidebar.visible(tasks);
+    DetachedBoard.refresh(tasks);
     if(!visibleColumns.some(c=>c.id===activeColumnId)&&visibleColumns.length)activeColumnId=visibleColumns[0].id;
     tree.innerHTML = visibleColumns.map(column =>
         '<section class="boardColumn" data-column-id="' + escapeHtml(column.id) + '">' +
@@ -1070,6 +1100,7 @@ function renderColumns() {
 }
 
 function bindTaskDragEvents() {
+    if(DetachedBoard.active){DetachedBoard.bindWorkspace();return;}
     const tree = document.getElementById("tree");
     boardSortables.push(new Sortable(tree, {
         animation: 180, easing: "cubic-bezier(0.2, 0, 0, 1)", draggable: ".boardColumn", handle: ".columnDragHandle",
@@ -1113,7 +1144,8 @@ document.getElementById("addButton").addEventListener("click", function () {
 
     tasks.children.unshift({
         columnId: activeColumnId,
-        id: nextId++,
+        parentId: DetachedBoard.parentId(),
+        id: SharedStore.newId(),
         name: name,
         description: "",
         checklist: [],
@@ -1135,7 +1167,8 @@ document.getElementById("addButtonBottom").addEventListener("click", function ()
 
     tasks.children.push({
         columnId: activeColumnId,
-        id: nextId++,
+        parentId: DetachedBoard.parentId(),
+        id: SharedStore.newId(),
         name: name,
         description: "",
         checklist: [],
@@ -1173,12 +1206,16 @@ function recalculateIds() {
 }
 normalizeColumns(tasks);
 recalculateIds();
-localStorage.setItem("creativeTasks", JSON.stringify(tasks));
 savedSnapshot = JSON.stringify(tasks);
+SharedStore.start(tasks,receiveSharedData,normalizeColumns,(before,after)=>{
+    const forward=SharedStore.diff(before,after);if(forward.length){undoHistory.push({forward,inverse:SharedStore.diff(after,before)});redoHistory.length=0;}
+},id=>{
+    for(const history of [undoHistory,redoHistory])for(let i=history.length-1;i>=0;i--)if(history[i].id===id)history.splice(i,1);
+});
 
-const savedModalOpen = localStorage.getItem("modalOpen");
+const savedModalOpen = sessionStorage.getItem(modalStatePrefix+"modalOpen");
 
-const savedSelectedTaskId = localStorage.getItem("selectedTaskId");
+const savedSelectedTaskId = sessionStorage.getItem(modalStatePrefix+"selectedTaskId");
 
 if (savedModalOpen === "true" && savedSelectedTaskId !== null) {
     selectedTaskId = Number(savedSelectedTaskId);
@@ -1188,7 +1225,8 @@ document.getElementById("backupButton").addEventListener("click", async function
     this.disabled = true;
     try {
         if (MemoImages.isBusy()) throw new Error("画像の保存が完了してからエクスポートしてください。");
-        const data = await MemoImages.exportData(tasks);
+        await SharedStore.flush();
+        const data = await MemoImages.exportData(JSON.parse(localStorage.getItem("creativeTasks"))||tasks);
         const blob = new Blob([JSON.stringify(data)], {type: "application/json"});
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -1203,8 +1241,9 @@ document.getElementById("backupButton").addEventListener("click", async function
 
 initializeModal();
 // 未参照の画像だけを起動時に整理。履歴が存在する間は画像を削除しない。
-MemoImages.collect(tasks).catch(error => console.warn("画像の整理を実行できませんでした", error));
+Promise.resolve(SharedStore.flush()).then(()=>MemoImages.collect(JSON.parse(localStorage.getItem("creativeTasks"))||tasks)).catch(error => console.warn("画像の整理を実行できませんでした", error));
 renderTree();
+DetachedBoard.initialize();
 
 // バックアップから復元
 document.getElementById("restoreButton").addEventListener("click", function () {
@@ -1231,6 +1270,7 @@ document.getElementById("restoreFile").addEventListener("change", function (even
 
             if (MemoImages.isBusy()) throw new Error("画像の保存が完了してから再度インポートしてください。");
             const beforeImport = tasks;
+            if(!restoredTasks.workspace)restoredTasks.workspace=JSON.parse(JSON.stringify(tasks.workspace));
             tasks = restoredTasks;
             normalizeColumns(tasks);
             recalculateIds();
@@ -1274,4 +1314,9 @@ document.addEventListener("copy", event => {
     if (!lines.length) return;
     event.clipboardData.setData("text/plain", lines.length===1?lines[0].replace(/^\t+/, ""):lines.join("\n"));
     event.preventDefault();
+});
+
+// Text edits enqueue a durable change synchronously before this browsing context disappears.
+addEventListener('pagehide',()=>{
+    if(!MemoImages.isBusy()&&document.activeElement?.matches("input,textarea,[contenteditable='true']"))document.activeElement.blur();
 });

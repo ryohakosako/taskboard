@@ -12,6 +12,7 @@ const BoardSidebar = (() => {
     }
     function normalize(data) {
         data.sidebar=data.sidebar&&typeof data.sidebar==='object'&&!Array.isArray(data.sidebar)?data.sidebar:{};
+        CompactTasks.normalize(data.sidebar);
         const legacy=data.sidebar.registrationVersion!==2;
         if(!Array.isArray(data.boardGroups))data.boardGroups=defaults.map(([name,tint],i)=>({id:'board-group-'+i,name,color:tint,collapsed:false,boardIds:[]}));
         if(typeof data.sidebar.open!=='boolean')data.sidebar.open=true;
@@ -137,14 +138,13 @@ const BoardSidebar = (() => {
         window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('dialog[open]')&&window.matchMedia('(max-width: 720px)').matches&&tasks.sidebar.open&&document.getElementById('taskModal').classList.contains('hidden')){event.preventDefault();toggle();}});
     }
     function refreshProgress(data,calculate){
-        const root=document.getElementById('sidebarGroups');if(!root)return;
-        root.querySelectorAll('.sidebarBoard').forEach(row=>{
-            const kind=row.dataset.itemKind||'board',id=row.dataset.itemId||row.dataset.boardId;
-            if(kind==='task'){const source=task(data,id);if(source){row.querySelector('.sidebarBoardName').textContent=source.name;row.querySelector('.sidebarBoardName').setAttribute('aria-label',source.name+'を開く');}}
-            const value=progress(data,id,calculate,kind);
+        const root=document.getElementById('sidebarGroups');if(!root||(data!==tasks&&SharedStore.hasPending()))return;
+        root.querySelectorAll('.sidebarBoard[data-item-kind="board"]').forEach(row=>{
+            const id=row.dataset.itemId||row.dataset.boardId,value=progress(data,id,calculate,'board');
             row.querySelector('.sidebarProgressValue').textContent=value+'%';
             const bar=row.querySelector('progress');bar.value=value;bar.setAttribute('aria-label',row.querySelector('.sidebarBoardName').textContent+'の進捗 '+value+'%');
         });
+        CompactTasks.refresh(root,data,'sidebar');
     }
     function hitGroup(evt){
         const event=evt.originalEvent,point=event?.changedTouches?.[0]||event;
@@ -169,15 +169,14 @@ const BoardSidebar = (() => {
     }
     function clearTaskDrop(){document.body.classList.remove('sidebarBoardDragging');document.querySelectorAll('.sidebarDropHover,.sidebarDropGroup').forEach(n=>n.classList.remove('sidebarDropHover','sidebarDropGroup'));}
     function registerDraggedTask(id,target){commit(data=>registerEntry(data,'task',id,target.sidebarGroupId,target.beforeKey));}
-    function openTask(id){const item=task(tasks,id);if(!item||MemoImages.isBusy())return;selectedTaskId=item.id;editingChecklistId=null;newChecklistParentId=undefined;showChecklistInput=false;renderTree();}
     function render(data){
         init();sortables.forEach(s=>s.destroy());sortables=[];layout(data);
         const filter=data.sidebar.filter;
-        const root=document.getElementById('sidebarGroups');
+        const root=document.getElementById('sidebarGroups');CompactTasks.dispose(root);
         root.innerHTML=data.boardGroups.map(g=>'<section class="sidebarGroup" data-group-id="'+esc(g.id)+'" style="--group-color:'+g.color+'">'+
             '<header class="sidebarGroupHeader"><button class="sidebarGroupCollapse" type="button" aria-label="'+esc(g.name)+(g.collapsed?'を展開':'を折りたたむ')+'" aria-expanded="'+!g.collapsed+'">'+(g.collapsed?'▸':'▾')+'</button>'+ 
             '<button class="sidebarGroupName" type="button" aria-pressed="'+(filter.kind==='group'&&filter.id===g.id)+'"><i aria-hidden="true"></i><span class="sidebarGroupLabel">'+esc(g.name)+'</span></button><span class="sidebarGroupCount" aria-label="登録項目数">'+(g.boardIds.length+g.taskIds.length)+'</span><button class="sidebarGroupEdit" type="button" aria-label="'+esc(g.name)+'の設定">⋯</button></header>'+
-            '<div class="sidebarBoardList'+(g.collapsed?' isCollapsed':'')+'" data-group-id="'+esc(g.id)+'">'+entries(data,g).map(e=>{const c=e.source,id=e.id,kind=e.kind;return '<div class="sidebarBoard'+(kind==='task'?' sidebarTask':'')+'" data-item-kind="'+kind+'" data-item-id="'+esc(id)+'" '+(kind==='task'?'data-task-id':'data-board-id')+'="'+esc(id)+'"'+(g.collapsed?' hidden':'')+'><button class="sidebarBoardName" type="button" aria-label="'+esc(c.name)+(kind==='task'?'を開く':'を表示')+'">'+(kind==='board'?'<small class="sidebarEntryKind">ボード</small>':'')+esc(c.name)+'</button><button class="sidebarBoardEdit" type="button" aria-label="'+esc(c.name)+'の設定">⋯</button><div class="sidebarProgress"><progress max="100" value="0"></progress><span class="sidebarProgressValue">0%</span></div></div>';}).join('')+
+            '<div class="sidebarBoardList'+(g.collapsed?' isCollapsed':'')+'" data-group-id="'+esc(g.id)+'">'+entries(data,g).map(e=>{const c=e.source,id=e.id,kind=e.kind;return kind==='task'?'<div class="sidebarBoard sidebarTask" data-item-kind="task" data-item-id="'+esc(id)+'" data-task-id="'+esc(id)+'"'+(g.collapsed?' hidden':'')+'></div>':'<div class="sidebarBoard'+(kind==='task'?' sidebarTask':'')+'" data-item-kind="'+kind+'" data-item-id="'+esc(id)+'" '+(kind==='task'?'data-task-id':'data-board-id')+'="'+esc(id)+'"'+(g.collapsed?' hidden':'')+'><button class="sidebarBoardName" type="button" aria-label="'+esc(c.name)+(kind==='task'?'を開く':'を表示')+'">'+(kind==='board'?'<small class="sidebarEntryKind">ボード</small>':'')+esc(c.name)+'</button><button class="sidebarBoardEdit" type="button" aria-label="'+esc(c.name)+'の設定">⋯</button><div class="sidebarProgress"><progress max="100" value="0"></progress><span class="sidebarProgressValue">0%</span></div></div>';}).join('')+
             '<span class="sidebarDropHint">ここにタスクを登録</span></div></section>').join('');
         root.querySelectorAll('.sidebarGroup').forEach(section=>{
             const id=section.dataset.groupId;
@@ -186,8 +185,19 @@ const BoardSidebar = (() => {
             section.querySelector('.sidebarGroupEdit').addEventListener('click',()=>edit('group',id));
         });
         root.querySelectorAll('.sidebarBoard').forEach(row=>{
-            row.querySelector('.sidebarBoardName').addEventListener('click',()=>row.dataset.itemKind==='task'?openTask(row.dataset.itemId):choose('board',row.dataset.boardId));
-            row.querySelector('.sidebarBoardEdit').addEventListener('click',()=>edit(row.dataset.itemKind,row.dataset.itemId));
+            if(row.dataset.itemKind==='task'){
+                const item=task(data,row.dataset.itemId);
+                row.append(CompactTasks.create(item,'sidebar',event=>DetachedBoard.menu(event,[
+                    ['詳細を開く',()=>CompactTasks.openDetail(item.id)],
+                    ['別ウィンドウで表示',()=>DetachedBoard.open('task',item.id)],
+                    ['登録先を変更',()=>edit('task',item.id)],
+                    ['サイドバーから登録解除',()=>commit(data=>unregister(data,item.id,'task'))]
+                ])));
+            }else{
+                row.addEventListener('contextmenu',event=>DetachedBoard.context(event,'board',row.dataset.itemId));
+                row.querySelector('.sidebarBoardName').addEventListener('click',()=>choose('board',row.dataset.boardId));
+                row.querySelector('.sidebarBoardEdit').addEventListener('click',()=>edit('board',row.dataset.itemId));
+            }
         });
         const dragging=()=>document.body.classList.add('sidebarBoardDragging');
         const stop=()=>{document.body.classList.remove('sidebarBoardDragging');document.querySelectorAll('.sidebarDropHover,.sidebarDropGroup').forEach(n=>n.classList.remove('sidebarDropHover','sidebarDropGroup'));};
@@ -195,7 +205,7 @@ const BoardSidebar = (() => {
         sortables.push(new Sortable(root,{group:{name:'sidebar-groups',pull:false,put:false},direction:'vertical',animation:180,easing:'cubic-bezier(0.2, 0, 0, 1)',forceFallback:true,fallbackOnBody:true,fallbackTolerance:5,draggable:'.sidebarGroup',handle:'.sidebarGroupHeader',filter:'.sidebarGroupCollapse, .sidebarGroupEdit',preventOnFilter:false,delay:120,delayOnTouchOnly:true,touchStartThreshold:5,ghostClass:'sidebarGroupGhost',onEnd(){const ids=[...root.querySelectorAll(':scope > .sidebarGroup')].map(n=>n.dataset.groupId);commit(data=>{const byId=new Map(data.boardGroups.map(g=>[g.id,g]));const ordered=ids.map(id=>byId.get(id)).filter(Boolean);const shown=new Set(ids);data.boardGroups=[...ordered,...data.boardGroups.filter(g=>!shown.has(g.id))];});}}));
         root.querySelectorAll('.sidebarBoardList').forEach(list=>sortables.push(new Sortable(list,{
             group:{name:'sidebar-board-references',pull:true,put:['sidebar-board-references']},direction:'vertical',animation:180,easing:'cubic-bezier(0.2, 0, 0, 1)',draggable:'.sidebarBoard',emptyInsertThreshold:24,
-            filter(event){return !!event.target.closest('.sidebarBoardEdit, input, textarea, select, a, [contenteditable]');},
+            filter(event){return !!event.target.closest('.compactChecklist, .sidebarBoardEdit, input, textarea, select, a, [contenteditable]');},
             preventOnFilter:false,delay:120,delayOnTouchOnly:true,touchStartThreshold:5,
             forceFallback:true,fallbackOnBody:true,ghostClass:'sidebarBoardGhost',chosenClass:'sidebarBoardChosen',fallbackTolerance:5,
             onStart:dragging,onMove(evt){document.querySelectorAll('.sidebarBoardList').forEach(n=>n.classList.toggle('sidebarDropHover',n===evt.to));},

@@ -773,3 +773,134 @@ body.sidebarOpen #boardWorkspace { margin-left: 270px; }
 .taskCheckItem { flex: 1 1 0; width: 0; }
 .taskCheckText { flex: 1 1 0; width: 0; }
 @media (max-width: 640px) { .boardColumn { width: 85vw; } }
+
+.boardContextMenu { position: fixed; z-index: 3000; padding: 4px; border: 1px solid #667583; border-radius: 6px; background: #30373f; box-shadow: 0 6px 20px #0008; }
+.boardContextMenu button { font: inherit; color: #eee; background: transparent; border: 0; padding: 8px 12px; border-radius: 4px; cursor: pointer; }
+.boardContextMenu button:hover, .boardContextMenu button:focus-visible { background: #405b73; }
+#syncNotice { position: fixed; bottom: 12px; left: 12px; z-index: 3100; max-width: calc(100vw - 24px); padding: 10px 14px; color: #fff0c4; background: #59472c; border: 1px solid #bd9655; border-radius: 6px; cursor: pointer; }
+.syncConflictDialog { max-width: min(600px,90vw); max-height: 85vh; overflow: auto; color: #eee; background: #2d333a; border: 1px solid #657788; border-radius: 8px; }
+.syncConflictDialog::backdrop { background: #0009; }
+.syncConflictDialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 35vh; overflow: auto; }
+.syncConflictDialog button { margin: 5px; padding: 7px 10px; color: #eee; background: #465466; border: 1px solid #6a8298; border-radius: 4px; cursor: pointer; }
+body.detachedBoard { margin: 12px; min-width: 280px; }
+.detachedBoard #boardSidebar, .detachedBoard #sidebarBackdrop, .detachedBoard .boardToolbar, .detachedBoard #addColumnButton, .detachedBoard .columnHeader, .detachedBoard #backupButton, .detachedBoard #restoreButton { display: none !important; }
+.detachedBoard #boardWorkspace { margin-left: 0; }
+#detachedHeader { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px 10px; margin-bottom: 12px; }
+#detachedName { grid-column: 1 / -1; min-width: 0; width: 100%; box-sizing: border-box; font: bold 18px/1.5 sans-serif; color: #eee; border: 0; border-bottom: 1px solid transparent; background: transparent; text-overflow: ellipsis; }
+#detachedName:focus { border-bottom-color: #79b8ed; outline: none; }
+#detachedProgress { width: 100%; height: 6px; accent-color: #78c89b; }
+#detachedPercent { font-size: 12px; color: #c7d7e3; }
+.detachedBoard .main { display: block; overflow-x: hidden; }
+.detachedBoard #tree { display: block; min-width: 0; width: 100%; }
+.detachedBoard .boardColumn { width: 100%; min-width: 0; display: block; }
+.detachedBoard .columnTasks { min-width: 0; }
+.detachedBoard .task { margin-right: 0; padding: 8px; gap: 6px; }
+.detachedBoard .taskTitle { flex-basis: 42%; }
+.detachedBoard .taskProgress { width: 42px; font-size: 12px; }
+.detachedBoard #input, .detachedBoard #inputBottom { display: flex; gap: 7px; margin: 6px 0; }
+.detachedBoard #input[hidden], .detachedBoard #inputBottom[hidden] { display: none; }
+.detachedBoard #targetColumn { display: none; }
+.detachedBoard #taskName, .detachedBoard #taskNameBottom { flex: 1; min-width: 0; width: 0; }
+.detachedBoard .bottomArea { display: none; }
+.detachedBoard .modalContent { width: calc(100% - 16px); max-width: none; box-sizing: border-box; max-height: calc(100dvh - 16px); padding: 12px; margin: 8px; }
+/* The work window is a vertical stack of source references and lightweight tasks. */
+.workspaceWindow #input,.workspaceWindow .bottomArea,.workspaceWindow #detachedHeader{display:none!important}
+.workspaceWindow .main{display:block;overflow:visible;min-width:0}
+.workspaceWindow #tree{display:flex;flex-direction:column;gap:12px;width:100%;padding:0}
+.workspaceWindow .workspacePanel{flex:none;width:100%;min-width:0;box-sizing:border-box}
+.workspacePanelHeader{display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:grab;min-width:0}
+.workspacePanelHeader:active{cursor:grabbing}
+.workspaceName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.workspacePanelHeader input{min-width:0;flex:1}
+.workspacePanelHeader progress{width:70px;flex:0 1 70px;height:6px}
+.workspacePercent{font-size:12px;color:#aaa}
+.workspacePanelHeader button{background:transparent;border:0;color:#aaa;padding:4px 8px}
+.workspaceAdd{display:flex;gap:6px;padding:8px;margin:0}
+.workspaceAdd input{flex:1;min-width:0;background:#242424;color:#eee;border:1px solid #444;border-radius:5px;padding:8px}
+.workspaceAdd button{padding:4px 12px}
+#quickTasks{margin-top:16px;background:#202020;border:1px solid #3b3b3b;border-radius:8px;overflow:hidden}
+#quickTasks h3{font-size:14px;margin:10px}
+.quickTask{display:flex;align-items:center;gap:8px;padding:9px 10px;cursor:grab;min-width:0;border-bottom:1px solid #333}
+.quickTask input[type=checkbox]{flex:none;cursor:pointer}
+.quickText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quickTask.complete .quickText{text-decoration:line-through;color:#888}
+.quickTask textarea{flex:1;min-width:0;background:#282828;color:#eee;padding:5px;cursor:text}
+.workspaceGhost{opacity:.35;background:#3b6481!important;outline:2px solid #68b9ff}
+.workspaceTransfer{max-width:calc(100vw - 40px);background:#242424;color:#eee;border:1px solid #555;border-radius:8px}
+.workspaceTransfer select{display:block;width:100%;max-width:420px;margin-bottom:12px;background:#333;color:#eee;padding:8px}
+.workspaceTransfer button{margin:4px}
+.workspaceTransfer p{max-width:400px;color:#ffb6a8}
+#promotedCompletion{font-size:13px;margin-right:10px}
+.workspaceWindow #boardWorkspace{min-width:0;padding:12px}
+.workspaceWindow .columnTasks{min-height:35px}
+/* Compact work-window rows do not inherit the main board's task layout. */
+body.workspaceWindow{margin:0;min-width:240px}
+.workspaceWindow #boardWorkspace{padding:8px}
+.workspaceWindow #tree{gap:8px}
+.workspaceWindow .main{padding-bottom:0}
+.workspaceWindow .workspacePanel{border:0;border-radius:0;background:transparent}
+.workspaceWindow .workspacePanelHeader{gap:7px;padding:0;min-width:0}
+.workspaceWindow .workspaceBoardHeader{padding:5px 7px;border-bottom:1px solid #3d454c;font-size:12px;color:#b6c8d5}
+.workspaceWindow .workspaceTask{margin:0;border-bottom:1px solid #363b40;min-width:0}
+.workspaceWindow .workspaceTaskSummary{min-width:0}
+.workspaceWindow .workspaceTaskToggle{display:grid;grid-template-columns:minmax(0,1fr) minmax(36px,64px) 34px;align-items:center;gap:7px;width:100%;min-width:0;box-sizing:border-box;margin:0;padding:7px;border:0;border-radius:3px;background:transparent;color:#eee;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.workspaceWindow .workspaceTaskToggle:hover{background:#30373e}
+.workspaceWindow .workspaceTaskToggle:focus-visible{outline:1px solid #79b8ed;outline-offset:-1px}
+.workspaceWindow .workspaceTaskName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspaceWindow .workspaceTask progress,.workspaceWindow .workspaceBoardHeader progress{width:100%;height:5px;min-width:0;accent-color:#78c89b}
+.workspaceWindow .workspaceTask .workspacePercent{text-align:right;font-size:11px;font-variant-numeric:tabular-nums;color:#bdc9d1}
+.workspaceWindow .workspaceChecklist{padding:0 7px 5px}
+.workspaceWindow .workspaceChecklist[hidden]{display:none}
+.workspaceWindow .workspaceCheck{display:flex;align-items:flex-start;gap:6px;padding:4px 0;min-width:0;font-size:12px;line-height:1.4;cursor:pointer}
+.workspaceWindow .workspaceCheck input{flex:none;margin:2px 0 0;accent-color:#78c89b}
+.workspaceWindow .workspaceCheckText{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.workspaceWindow .workspaceCheck.complete .workspaceCheckText{color:#8b969f;text-decoration:line-through}
+.workspaceWindow .workspaceCheckText a{color:#79b8ed;text-decoration:none}
+.workspaceWindow .workspaceCheckText a:hover{text-decoration:underline;color:#acd7ff}
+.workspaceWindow #quickTasks{margin-top:10px;border-radius:4px}
+.workspaceWindow #quickTasks h3{font-size:12px;margin:7px}
+.workspaceWindow .quickTask{padding:6px 7px;gap:6px;font-size:13px}
+.workspaceWindow .workspaceAdd{padding:6px;gap:5px}
+.workspaceWindow .workspaceAdd input{padding:6px;font-size:13px}
+.workspaceWindow .workspaceAdd button{padding:3px 9px}
+/* The same compact task/checklist controls are used in both auxiliary views. */
+#boardSidebar .sidebarBoard.sidebarTask{display:block;padding:0}
+#boardSidebar .sidebarBoard.sidebarTask[hidden]{display:none}
+.compactTask{min-width:0;margin:0;border-bottom:1px solid #3b4249}
+.compactTask .compactTaskSummary{min-width:0;cursor:grab}
+.compactTask .compactTaskToggle,#boardSidebar .compactTask .compactTaskToggle{display:grid;grid-template-columns:minmax(0,1fr) minmax(28px,54px) 30px;align-items:center;gap:6px;width:100%;min-width:0;box-sizing:border-box;padding:7px 5px;margin:0;background:transparent;color:#e4eaf0;border:0;border-radius:3px;font:13px/1.4 sans-serif;text-align:left;cursor:grab}
+.compactTask .compactTaskToggle:hover,#boardSidebar .compactTask .compactTaskToggle:hover{background:#38434d}
+.compactTaskName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.compactTask .compactTaskProgress{width:100%;min-width:0;height:4px;appearance:none;border:0;background:#46505c;border-radius:3px}
+.compactTaskProgress::-webkit-progress-bar{background:#46505c;border-radius:3px}
+.compactTaskProgress::-webkit-progress-value{background:var(--group-color,#78c89b);border-radius:3px}
+.compactTaskProgress::-moz-progress-bar{background:var(--group-color,#78c89b)}
+.compactTaskPercent{font-size:11px;color:#aebdc9;text-align:right;font-variant-numeric:tabular-nums}
+.compactTask .compactChecklist{padding:0 5px 5px;min-width:0}
+.compactChecklist[hidden]{display:none!important}
+.compactCheck{display:flex;gap:5px;align-items:flex-start;padding:4px 0;min-width:0;font-size:12px;line-height:1.4;cursor:grab}
+.compactCheck input[type=checkbox]{flex:none;margin:2px 0 0;accent-color:#78c89b;cursor:pointer}
+.compactCheckText{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap;cursor:text}
+.compactCheckText a{color:#79b8ed;text-decoration:none}
+.compactCheckText a:hover{color:#b4ddff;text-decoration:underline}
+.compactCheck.complete .compactCheckText{color:#8c9aa5;text-decoration:line-through}
+.compactCheck .compactCheckRemove,#boardSidebar .compactCheck .compactCheckRemove{flex:none;width:18px;padding:0;background:transparent;color:#a3afba;border:0;border-radius:3px;font-size:15px;line-height:18px;opacity:0;cursor:pointer}
+.compactCheck:hover .compactCheckRemove,.compactCheck:focus-within .compactCheckRemove{opacity:1}
+.compactCheckEditor{flex:1;min-width:0;max-width:100%;box-sizing:border-box;min-height:44px;resize:vertical;background:#222a32;color:#eee;border:1px solid #6888a3;border-radius:3px;font:12px/1.4 sans-serif;padding:3px;cursor:text}
+.compactCheckAdd{margin:3px 0 0;padding:0}
+.compactAddInput{display:block;width:100%;min-width:0;box-sizing:border-box;background:transparent;color:#e3ebf2;border:0;border-bottom:1px solid #46505b;border-radius:0;padding:5px 0;font:12px/1.4 sans-serif}
+.compactAddInput:focus{outline:0;border-bottom-color:#80bce7}
+.compactTaskToggle:focus-visible,.compactCheckText:focus-visible{outline:1px solid #80bce7;outline-offset:-1px}
+.compactDropSlot{opacity:.35;border-top:2px solid #79b8ed;background:#3d5064}
+.compactMoving{background:#344a5b;cursor:grabbing}
+.workspaceWindow #tree{gap:0}
+.workspaceWindow .workspaceTask{border-bottom:1px solid #3b4249}
+@media(hover:none){.compactCheck .compactCheckRemove{opacity:1}}
+.boardContextMenu{display:flex;flex-direction:column;min-width:150px;max-width:calc(100vw - 12px)}
+.boardContextMenu button{text-align:left;white-space:normal}
+/* Quick tasks participate in the same flat sortable list as referenced tasks. */
+.workspaceWindow #quickTaskForm{padding:0 0 7px;margin:0}
+.workspaceWindow #tree>.quickTask{box-sizing:border-box;width:100%;margin:0;border-bottom:1px solid #3b4249;min-height:32px;background:transparent;padding:7px 5px}
+.workspaceWindow #tree>.quickTask:hover{background:#303a43}
+.workspaceWindow #tree>.quickTask input[type=checkbox]{margin:0;accent-color:#78c89b}
+.workspaceWindow #tree>.quickTask textarea{font:13px/1.4 sans-serif;box-sizing:border-box}

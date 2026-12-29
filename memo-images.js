@@ -57,6 +57,10 @@
     async function collectUnused(data) {
         // Only run at startup, when in-memory undo/redo histories are empty.
         const keep = referenced(data);
+        // Pending or conflicting edits may reference images absent from the current canonical view.
+        const protect=node=>{if(!node||typeof node!=='object')return;if(node.type==='image'&&typeof node.id==='string')keep.add(node.id);Object.values(node).forEach(protect);};
+        for(const key of Object.keys(localStorage).filter(k=>k.startsWith('taskboard.pending.')||k.startsWith('taskboard.conflict.'))){try{protect(JSON.parse(localStorage.getItem(key)));}catch{}}
+
         try { JSON.parse(localStorage.getItem('taskboardMemoClipboard') || '[]').forEach(id => keep.add(id)); }
         catch { /* A malformed clipboard lease never affects task data. */ }
         const connection = await db();
