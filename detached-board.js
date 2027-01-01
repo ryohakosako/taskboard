@@ -2,7 +2,7 @@
 window.DetachedBoard=(()=>{
  const query=new URLSearchParams(location.search),legacyKind=query.get('detached'),legacyId=query.get('id');
  const active=legacyKind==='workspace'||(['task','board'].includes(legacyKind)&&!!legacyId),kind='workspace',id='workspace';
- let menu=null,quick=null,child=null,lastPanel=null,releaseLease=null;
+ let menu=null,quick=null,child=null,lastPanel=null,releaseLease=null,mainChild=null,mainPrimary=false,mainLeaseController=null,releaseMainLease=null;
  const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('taskboard-workspace'):null;
  const source=(data,ref)=>ref?.kind==='task'?data.children.find(t=>String(t.id)===String(ref.sourceId)):data.columns.find(c=>String(c.id)===String(ref?.sourceId));
  const refAt=node=>{const panel=node?.closest?.('.workspacePanel');return panel?tasks.workspace.refs.find(r=>r.id===panel.dataset.refId):null;};
@@ -73,6 +73,7 @@ window.DetachedBoard=(()=>{
   if(quick)return;
   quick=document.createElement('form');quick.id='quickTaskForm';quick.className='workspaceAdd';quick.innerHTML='<input id="quickTaskAdd" placeholder="ちょっとしたタスクを追加" aria-label="ちょっとしたタスクを追加" autocomplete="off"><button aria-label="ちょっとしたタスクを追加する">＋</button>';
   document.getElementById('boardWorkspace').prepend(quick);
+  quick.append(navigationButton('openMainPageButton','本ページを開く',openMain));
   const input=quick.querySelector('input');input.onkeydown=event=>{if(event.key==='Enter'&&(event.isComposing||event.keyCode===229))event.preventDefault();};
   quick.onsubmit=event=>{event.preventDefault();const text=input.value.trim();if(!text)return;const id=SharedStore.newId();tasks.workspace.quickTasks.push({id,text,done:false});tasks.workspace.itemOrder.unshift({id:'quick:'+id,kind:'quick',sourceId:id});input.value='';saveData();renderTree();input.focus({preventScroll:true});};
  }
@@ -99,22 +100,58 @@ window.DetachedBoard=(()=>{
   normalize(tasks);return before!==JSON.stringify(tasks.workspace);
  }
  function showMenu(event,items){event.preventDefault();closeMenu();menu=document.createElement('div');menu.className='boardContextMenu';menu.setAttribute('role','menu');for(const [text,action]of items){const button=document.createElement('button');button.textContent=text;button.setAttribute('role','menuitem');button.onclick=()=>{closeMenu();action();};menu.append(button);}document.body.append(menu);menu.style.left=Math.max(0,Math.min(event.clientX,innerWidth-menu.offsetWidth-6))+'px';menu.style.top=Math.max(0,Math.min(event.clientY,innerHeight-menu.offsetHeight-6))+'px';menu.firstChild.focus();}
+ function navigationButton(id,label,action){
+  const button=document.createElement('button');button.type='button';button.id=id;button.className='windowNavigationButton';button.title=label;button.setAttribute('aria-label',label);
+  button.innerHTML='<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M3 7h14M6 5.3h.1M9 5.3h.1"/><path d="M8 13l4-4m-3 0h3v3"/></svg>';
+  button.addEventListener('click',()=>action());return button;
+ }
+ function pageURL(workspace=false){const url=new URL(location.href);url.search=workspace?'?detached=workspace':'';url.hash='';return url;}
+ function focusExisting(target,workspace=true){
+  try{if(target&&!target.closed){const current=new URL(target.location.href),expected=pageURL();const compact=['workspace','task','board'].includes(current.searchParams.get('detached'));
+   if(current.href!=='about:blank'&&(current.origin!==expected.origin||current.pathname!==expected.pathname||compact!==workspace))return false;
+   target.focus();return true;
+  }}catch{}return false;
+ }
+ async function openMain(){
+  if(!active){window.focus();return;}
+  if(focusExisting(mainChild,false))return;
+  const create=()=>{
+   // Explicitly request normal browser chrome, never the compact popup features.
+   mainChild=window.open(pageURL().href,'_blank','popup=no,toolbar=yes,location=yes,menubar=yes,scrollbars=yes,resizable=yes');
+   if(!mainChild){alert('本ページを開けませんでした。このサイトのポップアップを許可してください。');return;}
+   try{mainChild.opener=null;mainChild.focus();}catch{}
+  };
+  if(navigator.locks&&location.protocol!=='file:')await navigator.locks.request('taskboard-main-page',{ifAvailable:true},lock=>{if(lock)create();else channel?.postMessage('focus-main');});else create();
+ }
+ function claimMainPage(){
+  if(active||top!==self||!navigator.locks||mainLeaseController)return;
+  const controller=new AbortController();mainLeaseController=controller;
+  // Additional normal tabs remain usable and take over focus routing when the
+  // current primary page closes; they are never automatically closed.
+  navigator.locks.request('taskboard-main-page',{signal:controller.signal},()=>{
+   mainPrimary=true;return new Promise(resolve=>{releaseMainLease=resolve;});
+  }).catch(error=>{if(error.name!=='AbortError')console.warn('本ページの検出を開始できませんでした',error);}).finally(()=>{if(mainLeaseController===controller){mainLeaseController=null;mainPrimary=false;releaseMainLease=null;}});
+ }
  async function open(k,i){
   if(!navigator.locks||location.protocol==='file:'){alert('Chromeでローカル版（http://127.0.0.1）を開いて利用してください。');return;}
-  if(!source(tasks,{kind:k,sourceId:i}))return;if(registerSelection(k,i))saveData();
+  if(k!=null){if(!source(tasks,{kind:k,sourceId:i}))return;if(registerSelection(k,i))saveData();}
   if(active){renderTree();window.focus();return;}
-  if(child&&!child.closed){child.focus();channel?.postMessage('focus');return;}
+  if(focusExisting(child)){channel?.postMessage('focus');return;}
   await navigator.locks.request('taskboard-workspace-window',{ifAvailable:true},lock=>{if(!lock){channel?.postMessage('focus');return;}let g={};try{g=JSON.parse(localStorage.getItem('taskboard.window.workspace'))||{};}catch{}const url=new URL(location.href);url.search='?detached=workspace';child=window.open(url.href,'taskboard-workspace','popup=yes,width='+Math.max(340,g.width||480)+',height='+Math.max(300,g.height||620)+',left='+(g.left??screenX+40)+',top='+(g.top??screenY+40));if(!child)alert('ポップアップがブロックされました。このサイトのポップアップを許可してください。');else try{child.opener=null;child.focus();}catch{}});
  }
  function initialize(){
-  if(!active)return;
+  if(!active){
+   document.querySelector('.boardToolbar')?.append(navigationButton('openWorkspaceButton','別ウィンドウを開く',()=>open()));claimMainPage();
+   addEventListener('pagehide',()=>{const controller=mainLeaseController;mainLeaseController=null;mainPrimary=false;controller?.abort();releaseMainLease?.();releaseMainLease=null;});
+   addEventListener('pageshow',event=>{if(event.persisted)claimMainPage();});return;
+  }
   if(['task','board'].includes(legacyKind)&&legacyId){if(registerSelection(legacyKind,legacyId)){saveData();renderTree();}history.replaceState(null,'',location.pathname+'?detached=workspace');}
   if(top!==self)return;
   navigator.locks?.request('taskboard-workspace-window',{ifAvailable:true},lock=>{if(!lock){channel?.postMessage('focus');window.close();return;}return new Promise(resolve=>{releaseLease=resolve;});});
   let last='';const remember=()=>{const value=JSON.stringify({width:innerWidth,height:innerHeight,left:screenX,top:screenY});if(last!==value){try{localStorage.setItem('taskboard.window.workspace',value);last=value;}catch{}}};addEventListener('resize',remember);addEventListener('pagehide',()=>{remember();releaseLease?.();});setInterval(()=>{if(document.visibilityState==='visible')remember();},1500);
  }
  if(active){document.body.classList.add('detachedBoard','workspaceWindow');try{opener=null;}catch{}}
- if(channel)channel.onmessage=e=>{if(active&&e.data==='focus')window.focus();};
+ if(channel)channel.onmessage=e=>{if((active&&e.data==='focus')||(!active&&mainPrimary&&e.data==='focus-main'))window.focus();};
  document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target))closeMenu();const panel=e.target.closest('.workspacePanel');if(panel)lastPanel=panel.dataset.refId;});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu){e.preventDefault();e.stopImmediatePropagation();closeMenu();}},true);addEventListener('blur',closeMenu);
  return {active,kind,id,normalize,rows,depth,visualDepth,canDrag,canIndent,allowed,refresh,refreshProgressOnly,renderWorkspace,bindWorkspace,initialize,open,menu:showMenu,context:(e,k,i)=>showMenu(e,[['別ウィンドウで表示',()=>open(k,i)]]),columns:data=>data.columns,parentId:()=>null,findRow:(kind,id)=>{const panels=[...document.querySelectorAll('.workspacePanel')];return panels.find(p=>p.dataset.refId===lastPanel)?.querySelector('.task[data-id="'+id+'"]');}};

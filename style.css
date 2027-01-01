@@ -904,3 +904,8 @@ body.workspaceWindow{margin:0;min-width:240px}
 .workspaceWindow #tree>.quickTask:hover{background:#303a43}
 .workspaceWindow #tree>.quickTask input[type=checkbox]{margin:0;accent-color:#78c89b}
 .workspaceWindow #tree>.quickTask textarea{font:13px/1.4 sans-serif;box-sizing:border-box}
+/* Small navigation controls do not change either view's saved task data. */
+.windowNavigationButton{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;box-sizing:border-box;padding:4px;color:#c9d9e6;background:#303940;border:1px solid #4b5b68;border-radius:4px;cursor:pointer}
+.windowNavigationButton:hover{background:#405363;color:#fff}
+.windowNavigationButton:focus-visible{outline:2px solid #82bce8;outline-offset:1px}
+.workspaceWindow #openMainPageButton{width:30px;padding:4px;background:transparent;border:1px solid #4b5b68}
